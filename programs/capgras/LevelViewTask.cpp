@@ -876,28 +876,28 @@ void LevelViewTask::UpdateListener(void) const
     Sound.UpdateListener(m_View.m_Position, Camera.GetColumn(2) * -1.0f, Camera.GetColumn(1), nullptr);
 }
 
-/** @brief Retail asks for the player's place and lets a script change the surroundings (LIB_SNOW_ENV_CB_ADD); without a player it is the
- * camera's here. */
+/** @brief Without a player the camera's place counts. */
 void LevelViewTask::UpdateEnvironment(float DeltaSeconds)
 {
     StageEnvironmentManager& Environment = StageEnvironmentManager::GetInstance();
-    const EnvironmentArea* Area = EnvironmentAreas::GetInstance().Find(m_View.m_Position);
-    const uint32_t Number = Area != nullptr ? Area->m_Pattern : EnvironmentAreas::kMapPattern;
+    const snow::ActorPlayable* const pPlayer = HasGameCamera() ? snow::PlayableManager::GetInstance().GetPlayer() : nullptr;
 
     // A scene chooses them itself, cut by cut, and gives them back at its end.
-    if (!Environment.IsAt(Number) && !ScriptEventItem::GetInstance().IsWaiting())
+    if (!ScriptEventItem::GetInstance().IsWaiting())
     {
-        // Out of an area the way takes as long as it took into it. The camera starts where it is, without a way.
-        m_BlendSeconds = Area != nullptr ? Area->m_BlendSeconds_maybe : m_BlendSeconds;
-        const float Seconds = m_bIsPlaced ? m_BlendSeconds : 0.0f;
+        const auto Change = EnvironmentAreas::GetInstance().Follow(pPlayer != nullptr ? pPlayer->GetPosition() : m_View.m_Position);
 
-        if (Environment.ChangeTo(Number, Seconds))
+        // It starts where it is, without a way.
+        const float Seconds = Change && m_bIsPlaced ? Change->m_Seconds : 0.0f;
+
+        if (Change && Environment.ChangeToPattern(Change->m_Pattern, Seconds))
         {
-            capgras::Log("surroundings of area %u, within %.1f s", Number, Seconds);
+            capgras::Log("surroundings of area %u, in this weather %u, within %.1f s", Change->m_Pattern, Environment.GetNumber(), Seconds);
         }
+
+        m_bIsPlaced = true;
     }
 
-    m_bIsPlaced = true;
     Environment.Update(DeltaSeconds);
     m_Surroundings.Update(m_Renderer, DeltaSeconds);
 }

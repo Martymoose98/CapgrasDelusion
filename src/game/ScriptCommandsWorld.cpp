@@ -10,11 +10,16 @@
 #include "capgras/Log.h"
 #include "game/BattleStatus.h"
 #include "game/BgManager.h"
+#include "game/CAudioMan.h"
 #include "game/CLightMan.h"
 #include "game/CScriptMan.h"
+#include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
+#include "game/GameSpeed.h"
 #include "game/GroundMaterials.h"
+#include "game/HitStop.h"
 #include "game/Ladders.h"
+#include "game/LoadingScreen.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenEffects.h"
 #include "game/ScreenFade.h"
@@ -22,6 +27,7 @@
 #include "game/ScriptShapes.h"
 #include "game/ScriptWallLights.h"
 #include "game/SnowEffectMan.h"
+#include "game/StageEnvironmentManager.h"
 #include "game/WindAreaSettingMan.h"
 
 /** @brief Commands about the level, those who are in it, and the picture of it. */
@@ -101,6 +107,71 @@ static void SetIsReplaceEffectName(ScriptCall& Call) { SnowEffectMan::GetInstanc
 static void SetWindArea(ScriptCall& Call)
 {
     snow::WindAreaSettingMan::GetInstance().ChangeTo(static_cast<uint32_t>(Call.GetInt(0)), Call.GetFloat(1));
+}
+
+// ---- surroundings and time --------------------------------------------------------------------------------------------------------------
+
+/** @brief The light, the fog and the sky of another pattern of the map, in the weather that there is. 0x140701D20 (read). */
+static void SetActiveArea(ScriptCall& Call)
+{
+    StageEnvironmentManager::GetInstance().ChangeToPattern(static_cast<uint32_t>(Call.GetInt(0)), Call.GetFloat(1));
+}
+
+/** @brief The same whatever the weather. 0x140701D90 (read). */
+static void SetActiveAreaExactly(ScriptCall& Call)
+{
+    StageEnvironmentManager::GetInstance().ChangeTo(static_cast<uint32_t>(Call.GetInt(0)), Call.GetFloat(1));
+}
+
+/** @brief Those of where the player is, at once. 0x140701D80 with 0x14040F7C0 (read). */
+static void SetActiveAreaAtPlayer(ScriptCall&)
+{
+    const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    if (pPlayer != nullptr)
+    {
+        const EnvironmentArea* const pArea = EnvironmentAreas::GetInstance().Find(pPlayer->GetPosition());
+        StageEnvironmentManager::GetInstance().ChangeToPattern(pArea != nullptr ? pArea->m_Pattern : EnvironmentAreas::kMapPattern, 0.0f);
+    }
+}
+
+/** @brief 0x1406F1960 and 0x1406F34B0 (read). */
+static void IgnoreArea(ScriptCall& Call) { EnvironmentAreas::GetInstance().Ignore(static_cast<uint32_t>(Call.GetInt(0))); }
+static void IgnoreNoArea(ScriptCall&) { EnvironmentAreas::GetInstance().IgnoreNone(); }
+
+/** @brief How fast the game goes, until a script says something else. 0x1406FB390 (read). */
+static void SetGameSpeed(ScriptCall& Call) { snow::GameSpeed::GetInstance().SetLastingRate(Call.GetFloat(0)); }
+
+/** @brief For so many frames, how fast it goes meanwhile, and how many before that nothing moves. 0x1406FC100 (read). */
+static void StopForHit(ScriptCall& Call)
+{
+    static constexpr float kSecondsPerFrame = 0.016666668f; // 0x140ABDC14
+
+    snow::HitStopSpec Stop = {};
+    Stop.m_Seconds = Call.GetFloat(0) * kSecondsPerFrame;
+    Stop.m_OtherSeconds = Stop.m_Seconds;
+    Stop.m_Rate = Call.GetFloat(1);
+    Stop.m_OtherRate = Call.GetFloat(2);
+    Stop.m_PauseFrames = Call.GetFloat(3);
+    Stop.m_Unknown14 = Call.GetInt(4) != 0 ? 1 : 0;
+    Stop.m_bAlways = 1;
+    snow::HitStop::GetInstance().Start(Stop, nullptr);
+}
+
+/** @brief Whether what sounds in the map begins by itself. 0x1406F8F90 (read). */
+static void SetEnvironmentResumes(ScriptCall& Call) { CAudioMan::GetInstance().SetResumesEnvironment(Call.GetInt(0) != 0); }
+
+/** @brief Whether the next loading screen is as the first one: with a sign in the place of who runs. 0x1406FE8E0 (read). */
+static void SetLoadingBase(ScriptCall& Call) { LoadingScreen::GetInstance().SetAsFirst(Call.GetInt(0) == 1); }
+
+/** @brief Whether it is black (1) or white (2), and not as the fade before it. 0x1406FE880 (read). */
+static void SetLoadingColour(ScriptCall& Call)
+{
+    static constexpr int32_t kBlack = 1;
+    static constexpr int32_t kWhite = 2;
+    const int32_t Colour = Call.GetInt(0);
+
+    LoadingScreen::GetInstance().SetWhite(Colour == kBlack || Colour == kWhite ? std::optional(Colour == kWhite) : std::nullopt);
 }
 
 // ---- effects ----------------------------------------------------------------------------------------------------------------------------
@@ -440,6 +511,16 @@ static void SetCrossFade(ScriptCall& Call)
 }
 
 static constexpr ScriptCommand kWorldCommands[] = {
+    { "_SetSnowActiveArea", &SetActiveArea },
+    { "_SetSnowActiveAreaByPlayerPosition", &SetActiveAreaAtPlayer },
+    { "_SetSnowActiveAreaNonWeather", &SetActiveAreaExactly },
+    { "_RemoveSnowEnvAreaCallback", &IgnoreArea },
+    { "_ResetSnowEnvCallbacks", &IgnoreNoArea },
+    { "_SetGameSpeed", &SetGameSpeed },
+    { "_SetHitStop", &StopForHit },
+    { "_SetEnableAutoResumeEnv", &SetEnvironmentResumes },
+    { "_SetNowLoadingBaseType", &SetLoadingBase },
+    { "_SetNowLoadingBackType", &SetLoadingColour },
     { "_ActivateLightWithGroup", &SwitchLights<true> },
     { "_DeactivateLightWithGroup", &SwitchLights<false> },
     { "_CreateEffect", &CreateEffectAtPoint<false> },

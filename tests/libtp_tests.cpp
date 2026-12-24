@@ -5585,6 +5585,19 @@ static void TestEnvironmentAreas(void)
     CHECK(GetPattern({ 10.0f, 0.0f, 3.5f }) == 2 && GetPattern({ 10.0f, 0.0f, 0.5f }) == 2);
     CHECK(GetPattern({ 11.5f, 0.0f, 0.0f }) == 3 && GetPattern({ 13.5f, 0.0f, 0.0f }) == EnvironmentAreas::kMapPattern);
 
+    // Somebody who goes about: in, out as slowly as in, and an area that a script has taken away until the next change.
+    const tp::K_MATH::CVector Inside = { 11.5f, 0.0f, 0.0f };
+    const tp::K_MATH::CVector Outside = { 13.5f, 0.0f, 0.0f };
+    CHECK(!Areas.Follow(Outside));
+    const auto In = Areas.Follow(Inside);
+    CHECK(In && In->m_Pattern == 3 && !Areas.Follow(Inside));
+    const auto Out = Areas.Follow(Outside);
+    CHECK(Out && Out->m_Pattern == EnvironmentAreas::kMapPattern && Out->m_Seconds == In->m_Seconds);
+    Areas.Ignore(3);
+    CHECK(!Areas.Follow(Inside) && !Areas.Follow(Outside));
+    Areas.IgnoreNone();
+    CHECK(Areas.Follow(Inside).has_value());
+
     // About y first, then x: the long side ends up in y. The other way round it would lie in z.
     Areas.Clear();
     Areas.Add({ {}, { kHalfPi, kHalfPi, 0.0f }, { 4.0f, 1.0f, 1.0f }, 1, 1.0f });

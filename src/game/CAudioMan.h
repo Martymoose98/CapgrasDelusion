@@ -88,6 +88,9 @@ public:
     // A map.
 
     /** @brief A sound that a level has in a place; false when there are too many. 0x1403C90A0 (read). */
+    /** @brief Whether what sounds in a map begins with it. +0x13894; the end of a map sets it back. */
+    void SetResumesEnvironment(bool Value) noexcept { m_bResumesEnvironment = Value; }
+
     bool AddEnvironmentSound(uint32_t Number, const tp::K_MATH::CVector& Position, float Volume);
 
     /** @brief At the start of a map, before its script. 0x1403C96F0 and 0x1403C7CC0 (read). */

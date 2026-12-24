@@ -138,6 +138,15 @@ public:
      */
     bool ChangeTo(uint32_t Number, float Seconds);
 
+    /**
+     * @brief The number of a pattern for the weather that there is: the scripts keep it in a counter, and each has ten numbers of its own.
+     * While the story wants it, all but one map are as with the next one (flags 301 and 310). In 0x140367290 (read).
+     */
+    static uint32_t AddWeather(uint32_t Pattern) noexcept;
+
+    /** @brief The same as ChangeTo, for a pattern in that weather. 0x140367290 (read). */
+    bool ChangeToPattern(uint32_t Pattern, float Seconds) { return ChangeTo(AddWeather(Pattern), Seconds); }
+
     /** @brief 0x1403674E0 (read): the numbers go along a straight line, the switches change at once. */
     void Update(float DeltaSeconds);
 

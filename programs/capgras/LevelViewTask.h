@@ -298,7 +298,6 @@ private:
     CActor::Handle m_Model; // the character that is shown, one of ActorMan's
     int32_t m_Motion = -1;  // what it does
     SceneSurroundings m_Surroundings;
-    float m_BlendSeconds = 0.0f; // into the area where the camera was last
     bool m_bIsPlaced = false;    // whether the camera's place has chosen the surroundings
     float m_Seconds = 0.0f;
     float m_DeltaSeconds = 0.0f;

@@ -285,6 +285,11 @@ LoadingScreen::Page LoadingScreen::ChoosePage(void) noexcept
         return Page::SeriousDiary;
     }
 
+    if (!m_bHasStarted && m_bHasPageBefore)
+    {
+        return Page::Character;
+    }
+
     m_bWasDiary = m_bHasPageBefore ? !m_bWasDiary : m_bBeginsWithDiary;
     m_bHasPageBefore = true;
 
@@ -296,7 +301,7 @@ void LoadingScreen::Choose(void)
     static constexpr int32_t kHundred = 101; // 0 to 100
     static constexpr int32_t kStandsBelow = 30;
 
-    const bool IsWhite = ScreenFade::GetInstance().IsWhite();
+    const bool IsWhite = std::exchange(m_IsWhite, {}).value_or(ScreenFade::GetInstance().IsWhite());
     const bool HasSign = !m_bHasStarted || m_bIsForTitle;
     m_ClearColour = IsWhite ? 1.0f : 0.0f;
     m_Progress = 0.0f;

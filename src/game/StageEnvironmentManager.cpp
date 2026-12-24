@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iterator>
 #include <limits>
 #include <numbers>
@@ -9,7 +10,9 @@
 #include "capgras/Log.h"
 #include "game/AppSceneEnvironmentManager.h"
 #include "game/AssetManager.h"
+#include "game/CGameTask.h"
 #include "game/EnvironmentAreas.h"
+#include "game/GameProgress.h"
 #include "libtp/rs/LightUnits.h"
 
 static constexpr float kFullChannel = 255.0f;
@@ -423,7 +426,7 @@ bool StageEnvironmentManager::SetStageOfMap(const char* MapName)
     SetStage(*Record, Areas, m_Files.GetTables());
     capgras::Log("%s: surroundings %u, %zu records for its areas", MapName, static_cast<uint32_t>(Stage), Areas.size());
 
-    return ChangeTo(EnvironmentAreas::kMapPattern, 0.0f);
+    return ChangeToPattern(EnvironmentAreas::kMapPattern, 0.0f); // in 0x140711460 (read)
 }
 
 bool StageEnvironmentManager::AddEventStage(const char* EventName)
@@ -765,6 +768,28 @@ static StageSettings Blend(const StageSettings& From, const StageSettings& To, f
     Blend(Result.m_ParticleLight, From.m_ParticleLight, To.m_ParticleLight, Share);
 
     return Result;
+}
+
+uint32_t StageEnvironmentManager::AddWeather(uint32_t Pattern) noexcept
+{
+    static constexpr int32_t kWeatherCounter = 101;
+    static constexpr int32_t kLastWeather = 4; // a higher number is none
+    static constexpr uint32_t kPatternsPerWeather = 10;
+    static constexpr int32_t kDarkFrom = 301;
+    static constexpr int32_t kDarkUntil = 310;
+    static constexpr const char* kMapWithItsOwn = "A_MOUNT_ROBOT_10";
+
+    const GameProgress& Progress = GameProgress::GetInstance();
+    const int32_t Weather = Progress.GetCounter(GameProgress::Set::Game, kWeatherCounter);
+    const bool IsDark = Progress.IsFlagOn(GameProgress::Set::Game, kDarkFrom) && !Progress.IsFlagOn(GameProgress::Set::Game, kDarkUntil);
+    uint32_t Number = Pattern + (Weather <= kLastWeather ? static_cast<uint32_t>(Weather) * kPatternsPerWeather : 0);
+
+    if (Number < kNumberCount && IsDark && strcmp(CGameTask::GetInstance().GetMapName(), kMapWithItsOwn) != 0)
+    {
+        Number += kPatternsPerWeather;
+    }
+
+    return Number;
 }
 
 bool StageEnvironmentManager::ChangeTo(uint32_t Number, float Seconds)

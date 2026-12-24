@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -38,9 +39,32 @@ public:
      */
     const EnvironmentArea* Find(const tp::K_MATH::CVector& Point) const noexcept;
 
+    /** @brief A pattern that is to come, and how long the way there takes. */
+    struct Change
+    {
+        uint32_t m_Pattern;
+        float m_Seconds;
+    };
+
+    /**
+     * @brief What follows when Point comes into an area or out of one; nothing as long as that stays as it is, so that a script can choose
+     * another pattern meanwhile. In retail these are callbacks for each area, which call a function of the scripts' library
+     * (LIB_SNOW_ENV_CB_ADD, 0x1404115D0, read). Out of an area the way takes as long as the last one into one.
+     */
+    std::optional<Change> Follow(const tp::K_MATH::CVector& Point) noexcept;
+
+    /** @brief The areas of a pattern do not count until the next change. 0x140413930 (read). */
+    void Ignore(uint32_t Pattern) { m_Ignored.push_back(Pattern); }
+
+    /** @brief All count again. In 0x1404115D0 (read). */
+    void IgnoreNone(void) noexcept { m_Ignored.clear(); }
+
     std::span<const EnvironmentArea> GetAreas(void) const noexcept { return m_Areas; }
-    void Clear(void) noexcept { m_Areas.clear(); }
+    void Clear(void) noexcept { *this = EnvironmentAreas(); }
 
 private:
     std::vector<EnvironmentArea> m_Areas;
+    std::vector<uint32_t> m_Ignored;    // patterns
+    uint32_t m_Pattern = kMapPattern;   // of where the point was last
+    float m_Seconds = 0.0f;             // of the last way into an area
 };

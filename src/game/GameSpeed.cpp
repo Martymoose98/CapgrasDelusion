@@ -22,7 +22,9 @@ void GameSpeed::End(Until Which) noexcept
 {
     if (Which == Until::State || m_Until == Until::Action)
     {
+        const float LastingRate = m_LastingRate;
         *this = GameSpeed();
+        m_LastingRate = LastingRate;
     }
 }
 

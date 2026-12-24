@@ -21,7 +21,8 @@ static constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
 
 /**
  * @brief What retail's own command does too: nothing. Its function is 0x14003CC50, a bare return, under 27 names (measured), or one that
- * takes its numbers and forgets them: 0x1406F9390, 0x1406F2090 and 0x1406E5E80 (read), once about the light of the older engine.
+ * takes its numbers and forgets them: 0x1406F9390, 0x1406F2090 and 0x1406E5E80 (read), once about the light of the older engine. What
+ * 0x140701920 writes (0x14435AFB4 and 0x14435AFB8, how far shadows go) nothing reads (measured).
  */
 static void DoNothing(ScriptCall&) {}
 
@@ -422,6 +423,11 @@ static bool WaitForGround(ScriptCall&)
 static constexpr ScriptCommand kFlowCommands[] = {
     // Those that are empty in retail as well, as far as a script calls them.
     { "_CloseEquipWeapon", &DoNothing },
+    { "_CloseSpriteForPri", &DoNothing },
+    { "_CloseTargetMark", &DoNothing },
+    { "_OpenSpriteForPri", &DoNothing },
+    { "_SetAutoShadowDensityEnable", &DoNothing },
+    { "_SetShadowDistance", &DoNothing },
     { "_CloseGameOverScreen", &DoNothing },
     { "_DebugPrint", &DoNothing },
     { "_Load2DInfo", &DoNothing },

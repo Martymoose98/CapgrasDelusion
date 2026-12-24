@@ -1,5 +1,6 @@
 #include "game/EnvironmentAreas.h"
 
+#include <algorithm>
 #include <cmath>
 
 using tp::K_MATH::CMatrix;
@@ -40,4 +41,21 @@ const EnvironmentArea* EnvironmentAreas::Find(const CVector& Point) const noexce
     }
 
     return nullptr;
+}
+
+std::optional<EnvironmentAreas::Change> EnvironmentAreas::Follow(const CVector& Point) noexcept
+{
+    const EnvironmentArea* const pArea = Find(Point);
+    const uint32_t Pattern = pArea != nullptr ? pArea->m_Pattern : kMapPattern;
+
+    if (Pattern == m_Pattern || std::ranges::find(m_Ignored, Pattern) != m_Ignored.end())
+    {
+        return std::nullopt;
+    }
+
+    m_Seconds = pArea != nullptr ? pArea->m_BlendSeconds_maybe : m_Seconds;
+    m_Pattern = Pattern;
+    m_Ignored.clear();
+
+    return Change{ Pattern, m_Seconds };
 }

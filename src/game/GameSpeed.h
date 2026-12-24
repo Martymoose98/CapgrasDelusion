@@ -30,7 +30,10 @@ public:
     /** @brief By the time outside the game. */
     void Update(float Seconds) noexcept;
 
-    float GetRate(void) const noexcept { return m_Rate; }
+    float GetRate(void) const noexcept { return m_Rate * m_LastingRate; }
+
+    /** @brief A factor that a script sets, and that only another takes back. 0x144B1D360 (read). */
+    void SetLastingRate(float Value) noexcept { m_LastingRate = Value; }
 
 private:
     GameSpeed(void) = default;
@@ -39,6 +42,7 @@ private:
     float m_Goal = 1.0f;
     float m_Seconds = 0.0f; // that are left
     Until m_Until = Until::Action;
+    float m_LastingRate = 1.0f;
 };
 
 } // namespace snow

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 #include "game/TextDataMan.h"
 #include "game/TextLanguage.h"
@@ -43,6 +44,12 @@ public:
 
     /** @brief The next screen is the black book. 0x1406F1B40 (read), a command of the scripts. */
     void RequestSeriousDiary(void) noexcept { m_bIsSeriousAsked = true; }
+
+    /** @brief The next one is as if it were the very first, or not. +0x20, which each of them sets back. */
+    void SetAsFirst(bool Value) noexcept { m_bHasStarted = !Value; }
+
+    /** @brief The colour behind the next one; nothing for that of the fade before it. +0x1C. */
+    void SetWhite(const std::optional<bool>& Value) noexcept { m_IsWhite = Value; }
 
     /** @brief Whether anything of it is seen, or will be. 0x1400C44B0 (read). */
     bool IsVisible(void) const noexcept { return m_Phase != Phase::Off || m_bIsShowAsked; }
@@ -144,6 +151,7 @@ private:
     Motion m_Motion = Motion::Stand;
     float m_MotionSeconds = 0.0f; // +0x0C
     float m_ClearColour = 0.0f;
+    std::optional<bool> m_IsWhite;
 
     Page m_Page = Page::Character;   // +0x10
     bool m_bHasStarted = false;      // +0x20: there was one before
