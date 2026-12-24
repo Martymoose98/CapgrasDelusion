@@ -10,6 +10,7 @@
 #include "game/ActorActionBody.h"
 #include "game/AutoWalk.h"
 #include "game/LerpParameter.h"
+#include "game/PlayerCollar.h"
 #include "game/PlayerNeckController.h"
 #include "game/PlayerInput.h"
 #include "game/PlayerRecovery.h"
@@ -551,6 +552,7 @@ private:
     std::string GetDash(void) const;
 
     void UpdateReserved(void);
+    void TurnNeck(float Seconds);
 
     // For a talk, from the messages of those who talk.
     bool IsInScriptState(void) const noexcept;
@@ -621,6 +623,7 @@ private:
     tp::K_MATH::CMatrix m_WeaponFrom;                                   // +0x6BA70
     lerp_parameter<float> m_WeaponWay = { 0.0f, 0.1f, 0.001f, 0.001f }; // +0x6BAB0, set up in 0x1406CB170
     player_neck_controller m_Neck;                                      // +0x6C5D8
+    PlayerCollar m_Collar;                                              // +0x6E638
     const DamageSpec* m_pDamageSpec = nullptr;                          // +0x62D80
 };
 

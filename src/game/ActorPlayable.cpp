@@ -84,6 +84,7 @@ void ActorPlayable::SetSeed(const PlayerSeed& Seed)
     m_HeadBone = FindBone("HEAD");
     m_Neck.SetSpec(&GetRunnerSpec().m_Neck);
     m_Neck.Reset(true);
+    m_Collar.SetUp(GetMotion());
     GetPhysics().SetMotionShare(FindBone("RightSheathe"), 1.0f, 0.0f); // until the first action lets it swing
     OnWeaponChange();
     capgras::NotBuilt(0x1406C40A0, "feet that find the ground");
@@ -623,6 +624,12 @@ void ActorPlayable::Recover(float Seconds)
 }
 
 void ActorPlayable::AdjustPose(float Seconds)
+{
+    TurnNeck(Seconds);
+    m_Collar.Update(Seconds, GetMotion());
+}
+
+void ActorPlayable::TurnNeck(float Seconds)
 {
     // 0x1406C0120 (read): a script that leads the player has to ask for the neck.
     if (m_HeadBone < 0 || (IsLedByScript() && !m_bTurnsNeckForScript))

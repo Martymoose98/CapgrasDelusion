@@ -1089,6 +1089,8 @@ add_library(game STATIC
     src/game/PlayerHits.cpp
     src/game/PlayerInput.cpp
     src/game/PlayerInput.h
+    src/game/PlayerCollar.cpp
+    src/game/PlayerCollar.h
     src/game/PlayerNeckController.cpp
     src/game/PlayerNeckController.h
     src/game/PlayerRecovery.cpp

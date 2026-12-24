@@ -54,6 +54,7 @@
 #include "game/ParameterSet.h"
 #include "game/PlaceMover.h"
 #include "game/PlayableManager.h"
+#include "game/PlayerCollar.h"
 #include "game/PlayerSpec.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
@@ -2855,6 +2856,24 @@ static void TestPadShakes(void)
     CHECK(Pad.GetStrength(PadShakes::Motor_Low) == 0.0f);
 }
 
+/** @brief The collar opens for a head that turns to it, and goes down for one that looks down over it. */
+static void TestPlayerCollar(void)
+{
+    static constexpr float kDegree = std::numbers::pi_v<float> / 180.0f;
+
+    const auto Is = [](float Above, float Aside, float Down, float Open)
+    {
+        const snow::PlayerCollar::Turn Goal = snow::PlayerCollar::GetGoal(Above * kDegree, Aside * kDegree);
+
+        return std::fabs(Goal.m_Down - Down * kDegree) < 1.0e-5f && std::fabs(Goal.m_Open - Open * kDegree) < 1.0e-5f;
+    };
+
+    CHECK(Is(0.0f, 0.0f, 0.0f, -18.0f) && Is(0.0f, 7.5f, 0.0f, 0.0f) && Is(0.0f, 40.0f, 0.0f, 30.0f));
+    CHECK(Is(0.0f, -6.0f, 0.0f, 0.0f)); // turned away from it
+    CHECK(Is(-15.0f, 20.0f, 42.5f, 30.0f) && Is(-30.0f, 20.0f, 85.0f, 30.0f) && Is(-30.0f, 7.5f, 42.5f, 0.0f));
+    CHECK(Is(-30.0f, -6.0f, 0.85f, 0.0f));
+}
+
 /** @brief The player's hands in a talk: they wait, make a gesture while the player speaks, and are free again when it is over. */
 static void TestTalkingPlayer(void)
 {
@@ -3331,6 +3350,7 @@ int main(void)
     TestActionTargetMarkers();
     TestGuardedDoor();
     TestPadShakes();
+    TestPlayerCollar();
     TestTalkingPlayer();
     TestShineAreas();
     TestPushedBox();

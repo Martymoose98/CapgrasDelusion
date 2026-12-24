@@ -81,7 +81,10 @@ In each sixtieth of a second it goes a tenth of the way, and back at half that r
 begins softly. The turn is about two axes of the bone `HEAD`, z for up and down and then x for the sides (0x1401599E0).
 
 Not built: 2 and 4, for which there are no talks and fights yet; 3; the body that turns after what is locked on to (0x1406C0FF0), the
-feet that find the ground (0x1406C02A0) and the first Nier's collar, which gives way to his head (0x1406C1530).
+feet that find the ground (0x1406C02A0).
+
+The first Nier's **collar** stands at his chin and gives way to his head (`PlayerCollar`, 0x1406C1530, read): each side has a bone that opens
+by up to 30 degrees either way, by how far the head is turned to it, and goes down when he looks down over it.
 
 **The heads of people** (`HeadLook`, +0x15720 of a person) are another thing, without a class name. Somebody whom a talk or a script leads
 looks at the other one or at a point; everybody else looks at whom they notice, and after a talk for 0.3 s and on at whom they spoke with,
