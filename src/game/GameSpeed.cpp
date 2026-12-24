@@ -1,5 +1,7 @@
 #include "game/GameSpeed.h"
 
+#include "game/BuddyTurn.h"
+
 namespace snow
 {
 
@@ -12,6 +14,11 @@ GameSpeed& GameSpeed::GetInstance(void)
 
 void GameSpeed::Start(float Rate, float Seconds, Until End) noexcept
 {
+    if (BuddyTurn::IsOn())
+    {
+        return;
+    }
+
     m_Goal = Rate;
     m_Seconds = Seconds;
     m_Until = End;
@@ -20,6 +27,11 @@ void GameSpeed::Start(float Rate, float Seconds, Until End) noexcept
 
 void GameSpeed::End(Until Which) noexcept
 {
+    if (BuddyTurn::IsOn())
+    {
+        return;
+    }
+
     if (Which == Until::State || m_Until == Until::Action)
     {
         const float LastingRate = m_LastingRate;

@@ -245,7 +245,7 @@ void ActorPlayable::PushByHit(const DamageInfo& Hit)
     }
 
     // A heavy weapon holds the player in place.
-    const WeaponStrength* const pWeapon = WeaponMan::GetInstance().FindChosenStrength();
+    const WeaponStrength* const pWeapon = m_pWeapons->FindChosenStrength();
     const int32_t Weight = std::min(pWeapon != nullptr ? pWeapon->m_Weight : 0, kHeaviest);
     const float Share = std::clamp(static_cast<float>(kNotMovedAt - Weight) / kPercent, kLeast, 1.0f);
     RemovePushes(kGroup);

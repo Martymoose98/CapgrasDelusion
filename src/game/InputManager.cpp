@@ -19,6 +19,7 @@ using tp::hid::Pad;
 using tp::hid::PadRawState;
 
 static constexpr float kStickThreshold = 0.2f; // 0x1400772C0
+static constexpr KeyCode kSwitchKey = static_cast<KeyCode>(static_cast<uint8_t>(KeyCode::A) + ('G' - 'A')); // ours
 
 /** @brief Which way the left stick points. The bits are retail's (0x1400772C0, read). */
 enum StickDirections : uint8_t
@@ -393,4 +394,6 @@ void InputManager::UpdatePlayerInput(void) noexcept
     m_PlayerInput.m_bUsePressed = (GetActionBits(InputAction::Use) & BUTTON_PRESSED) != 0;
     m_PlayerInput.m_bResetsView = (PlayerPad.GetPressed() & m_Bindings.GetPadButton(InputAction::LockOn)) != 0;
     m_PlayerInput.m_FightHeld = GetFightButtons();
+    m_PlayerInput.m_bSwitchPressed =
+        (GetKeyBits(m_Keyboard, kSwitchKey) & BUTTON_PRESSED) != 0 || (PlayerPad.GetPressed() & tp::hid::PAD_LEFT_THUMB) != 0;
 }

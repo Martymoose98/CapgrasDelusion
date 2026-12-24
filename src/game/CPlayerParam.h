@@ -24,6 +24,11 @@ public:
     /** @brief One of the three, on the game as it goes on. */
     static CPlayerParam& Get(int32_t Who) noexcept;
 
+    /** @brief Those of whoever is played: the player's, but for the time in which the hands move one who goes along. The second is ours. */
+    static CPlayerParam& GetPlayed(void) noexcept { return Get(s_Played); }
+    static int32_t GetPlayedNumber(void) noexcept { return s_Played; }
+    static void SetPlayed(int32_t Who) noexcept { s_Played = Who; }
+
     /**
      * @brief Where the numbers of each level come from; null for none. Takes the level of the save again, and fills life and magic up.
      * 0x140407A60 and slot 26, 0x140407A70 (read).
@@ -112,6 +117,8 @@ private:
     /** @brief A number of its own by one of the weapon's percentages. */
     int32_t TakePart(int32_t Value, int32_t snow::WeaponStrength::*Percentage) const noexcept;
     const snow::StatusSpecLevel* FindLevel(int32_t Level) const noexcept;
+
+    static inline int32_t s_Played = 0;
 
     int32_t m_Who; // +0x10
     GameSaveData& m_Save;

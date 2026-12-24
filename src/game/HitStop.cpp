@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "game/BuddyTurn.h"
 #include "game/PlayerSpec.h"
 
 namespace snow
@@ -16,6 +17,11 @@ HitStop& HitStop::GetInstance(void)
 
 void HitStop::Start(const HitStopSpec& Spec, const HitRates* pRates) noexcept
 {
+    if (BuddyTurn::IsOn())
+    {
+        return;
+    }
+
     static constexpr float kSecondsPerFrame = 0.016666668f;
 
     if (Spec.m_Seconds <= 0.0f && Spec.m_OtherSeconds <= 0.0f)

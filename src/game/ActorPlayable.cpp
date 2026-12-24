@@ -44,12 +44,31 @@ using tp::K_MATH::CVector;
 static constexpr uint32_t kEverything = ~0u; // of Forbidden
 static constexpr const char* kSides[] = { "f", "b", "l", "r" };
 
-ActorPlayable::ActorPlayable(void)
+ActorPlayable::ActorPlayable(void) : m_pWeapons(&WeaponMan::GetInstance()), m_pNumbers(&CPlayerParam::Get(0))
 {
     static constexpr float kKilograms = 70.0f; // in 0x1406CC840
 
     SetKind(Kind_Player);
     m_Weight = kKilograms;
+}
+
+void ActorPlayable::SetBelongings(WeaponMan& Weapons, CPlayerParam& Numbers) noexcept
+{
+    m_pWeapons = &Weapons;
+    m_pNumbers = &Numbers;
+}
+
+void ActorPlayable::TakeRulesOf(const ActorPlayable& Other) noexcept
+{
+    m_ActionMode = Other.m_ActionMode;
+    m_bGoesAlongPicture = Other.m_bGoesAlongPicture;
+    m_bIsRelaxed = Other.m_bIsRelaxed;
+    m_ShootingMode = Other.m_ShootingMode;
+    m_ForbiddenByScript = Other.m_ForbiddenByScript;
+    m_bMayDraw = Other.m_bMayDraw;
+    m_bShowsWeapon = Other.m_bShowsWeapon;
+    m_bProhibitsNeck = Other.m_bProhibitsNeck;
+    m_bIsForcedToStay = Other.m_bIsForcedToStay;
 }
 
 void ActorPlayable::SetSeed(const PlayerSeed& Seed)
@@ -120,7 +139,7 @@ CMatrix ActorPlayable::GetPartPlace(int32_t Number) const noexcept
 
     if (pPart->m_Owner == PlayerPart::Owner::Weapon)
     {
-        pOwner = WeaponMan::GetInstance().GetCurrent();
+        pOwner = m_pWeapons->GetCurrent();
     }
     else if (pPart->m_Owner == PlayerPart::Owner::Book)
     {
@@ -254,7 +273,7 @@ CMatrix ActorPlayable::GetWeaponPlace(void) const noexcept
     CMatrix Place = GetWeaponBase();
 
     // 0x1406BC8E0. Not built: how it follows the back in the clothes of the android, while doors are pulled or pushed open (0x1406C4430).
-    if (const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()))
+    if (const WeaponSpec* const pSpec = m_pWeapons->FindSpec(m_pWeapons->GetCarried()))
     {
         const bool IsBoy = m_PlayerNumber == PlayerSeed::kBoy;
         const WeaponSpec::Offset& Offset =
@@ -281,7 +300,7 @@ CMatrix ActorPlayable::GetWeaponPlaceOn(const CActorModelBase& Other, bool IsInH
     static const WayOver kOfOthers = { { 0.00449f, 0.201056f, -0.128466f }, { -0.289738f, 0.067072f, 0.004025f } };
 
     const int32_t Number = IsInHand ? PlayerPart::Number_Hand : PlayerPart::Number_Sheathe;
-    const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
+    const WeaponSpec* const pSpec = m_pWeapons->FindSpec(m_pWeapons->GetCarried());
     const bool IsBoy = m_PlayerNumber == PlayerSeed::kBoy;
     CMatrix Place = Other.GetPartPlace(Number);
 
@@ -330,7 +349,7 @@ void ActorPlayable::MoveWeapon(float Seconds) noexcept
 
 uint8_t ActorPlayable::GetWeaponKind(void) const noexcept
 {
-    const WeaponSpec* const pSpec = WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen());
+    const WeaponSpec* const pSpec = m_pWeapons->FindSpec(m_pWeapons->GetCarried());
 
     return pSpec != nullptr ? static_cast<uint8_t>(pSpec->m_Kind) : 0;
 }
@@ -339,7 +358,7 @@ float ActorPlayable::GetWeaponEffectSize(void) const noexcept
 {
     static constexpr float kWithoutWeapon = 1.5f;
 
-    const WeaponStrength* const pLevel = WeaponMan::GetInstance().FindChosenStrength();
+    const WeaponStrength* const pLevel = m_pWeapons->FindChosenStrength();
 
     return pLevel != nullptr ? pLevel->m_EffectSize : kWithoutWeapon;
 }
@@ -348,7 +367,8 @@ uint8_t ActorPlayable::GetWeaponInHand(void) const noexcept { return m_bHasWeapo
 
 void ActorPlayable::OnWeaponChange(void)
 {
-    CPlayerParam::Get(0).SetWeapon(WeaponMan::GetInstance().FindSpec(WeaponMan::GetChosen()));
+    m_KnownWeapon = m_pWeapons->GetCarried();
+    m_pNumbers->SetWeapon(m_pWeapons->FindSpec(m_pWeapons->GetCarried()));
 
     static constexpr const char* kSheathes[] = { "right_sheathe_sws", "right_sheathe_swl", "right_sheathe_spr" };
     static constexpr const char* kBone = "RightSheathe";
@@ -742,6 +762,11 @@ void ActorPlayable::PrepareExecute(float Seconds)
 {
     static constexpr uint32_t kNotInRooms = Forbidden_Attack | Forbidden_Magic | Forbidden_Guard | Forbidden_Dodge; // 0x1406C7920
 
+    if (m_KnownWeapon != m_pWeapons->GetCarried())
+    {
+        OnWeaponChange(); // whoever has chosen it: a menu, a script or a quick list
+    }
+
     m_NoJumpSeconds = std::max(m_NoJumpSeconds - Seconds, 0.0f);
     m_PassingSeconds = std::max(m_PassingSeconds - Seconds, 0.0f);
     m_ForbiddenNow = m_ForbiddenByScript | (m_NoJumpSeconds > 0.0f ? Forbidden_Jump | Forbidden_SecondJump : 0u) |
@@ -792,8 +817,8 @@ void ActorPlayable::UpdateTargets(float Seconds)
         return;
     }
 
-    const bool IsOwnCamera = CameraManager::GetInstance().IsActive(CSnowCamera::GetInstance());
-    m_Targets.Update({ this, GetStick(), CSnowCamera::GetInstance().GetMatrix(), IsOwnCamera }, Seconds);
+    const bool IsOwnCamera = !m_bIsBuddy && CameraManager::GetInstance().IsActive(CSnowCamera::GetInstance());
+    m_Targets.Update({ this, GetStick(), m_bIsBuddy ? GetMatrix() : CSnowCamera::GetInstance().GetMatrix(), IsOwnCamera }, Seconds);
 }
 
 void ActorPlayable::SetForbiddenByScript(uint32_t Actions, bool IsForbidden) noexcept
@@ -909,6 +934,11 @@ void ActorPlayable::OnDeadlyFall(void) { capgras::NotBuilt(0x1406CB040, "a playe
 
 void ActorPlayable::OnDeadlyGround(const CollisionHit& Ground)
 {
+    if (m_bIsBuddy)
+    {
+        return; // PartnerSwitch brings it back
+    }
+
     if (dynamic_cast<const StateActionDrawn*>(GetState()) == nullptr && CScriptMan::GetInstance().GetPause() == 0)
     {
         RequestState(std::make_unique<StateActionDrawn>(*this, Ground));

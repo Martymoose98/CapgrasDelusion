@@ -47,7 +47,7 @@ void BattleGauges::Update(float DeltaSeconds)
     static constexpr float kFullShare = 1.0f;
     static constexpr float kLastLevel = 98.0f; // +0x8A of the player's gauges: with it the bar has its full length
 
-    const CPlayerParam& Player = CPlayerParam::Get(0);
+    const CPlayerParam& Player = CPlayerParam::GetPlayed();
     const float LevelShare = static_cast<float>(Player.GetLevel()) / kLastLevel;
     const float LifeShare = static_cast<float>(Player.GetLife()) / static_cast<float>(Player.GetMaxLife());
     const CActor* const pBoss = CActor::Find(m_Boss);

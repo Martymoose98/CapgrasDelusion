@@ -445,8 +445,8 @@ void CScriptMan::LookAtPlayer(float DeltaSeconds)
         m_Frame.m_PlayerBefore = HadPlayer ? m_Frame.m_Player : Position;
         m_Frame.m_Player = Position;
         m_Frame.m_PlayerWalk = GetWalk(*pPlayer);
-        m_Frame.m_PlayerLifeShare = static_cast<float>(CPlayerParam::Get(0).GetLife()) /
-                                    static_cast<float>(std::max(CPlayerParam::Get(0).GetMaxLife(), 1));
+        m_Frame.m_PlayerLifeShare = static_cast<float>(CPlayerParam::GetPlayed().GetLife()) /
+                                    static_cast<float>(std::max(CPlayerParam::GetPlayed().GetMaxLife(), 1));
     }
 
     const MenuInput& Buttons = InputManager::GetInstance().GetMenuInput();

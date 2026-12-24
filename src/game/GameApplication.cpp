@@ -27,6 +27,7 @@
 #include "game/InputManager.h"
 #include "game/MapPaths.h"
 #include "game/PhysicsBoneManager.h"
+#include "game/PartnerSwitch.h"
 #include "game/PlayableManager.h"
 #include "game/ResCJFS.h"
 #include "game/ResCTFL.h"
@@ -253,6 +254,7 @@ void GameApplication::OnFinalize(void)
         capgras::Log("a task did not end in time");
     }
 
+    snow::PartnerSwitch::GetInstance().Finalize(); // before the next two: it gives them back what is theirs
     CompanionMan::GetInstance().Finalize();
     snow::PlayableManager::GetInstance().Finalize();
     snow::GameDifficult::GetInstance().Finalize();

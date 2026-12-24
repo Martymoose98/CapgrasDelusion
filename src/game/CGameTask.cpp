@@ -43,6 +43,7 @@
 #include "game/PhysicsBoneManager.h"
 #include "game/LevelCameras.h"
 #include "game/MapPaths.h"
+#include "game/PartnerSwitch.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenEffects.h"
 #include "game/ScriptPathScenes.h"
@@ -233,6 +234,18 @@ void CGameTask::Update(float DeltaSeconds)
             m_PlayerInput = {};
         }
 
+        // Ours. What the player uses is for the player: a door, a talk, the mail box.
+        if (m_PlayerInput.m_bUsePressed && (ActionTargets::GetInstance().GetCurrent() != nullptr || FlagPoints::GetInstance().FindUsable()))
+        {
+            snow::PartnerSwitch::GetInstance().Return();
+        }
+
+        if (m_PlayerInput.m_bSwitchPressed)
+        {
+            snow::PartnerSwitch::GetInstance().Ask();
+        }
+
+        snow::PartnerSwitch::GetInstance().Update(DeltaSeconds);
         Players.SetInput(m_PlayerInput, DeltaSeconds);
         FlagPoints::GetInstance().Update(DeltaSeconds);
 
@@ -435,7 +448,7 @@ void CGameTask::UpdateFight(float DeltaSeconds)
 {
     if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
     {
-        const CPlayerParam& Numbers = CPlayerParam::Get(0);
+        const CPlayerParam& Numbers = CPlayerParam::GetPlayed();
         const auto Most = static_cast<float>(std::max(Numbers.GetMaxLife(), 1));
         snow::CrisisPicture::GetInstance().Update(DeltaSeconds, static_cast<float>(Numbers.GetLife()) / Most);
     }
@@ -493,6 +506,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
     Actors.PrepareExecute(DeltaSeconds);
     Players.Update(DeltaSeconds);
     Players.UpdateModel(DeltaSeconds);
+    snow::PartnerSwitch::GetInstance().UpdateBuddy(DeltaSeconds);
     snow::FootStepPrinter::GetInstance().Update(DeltaSeconds);
     Actors.Execute(DeltaSeconds);
     BulletMan::GetInstance().Execute(DeltaSeconds);
@@ -522,6 +536,7 @@ void CGameTask::UpdateActors(float DeltaSeconds)
 void CGameTask::Draw(void)
 {
     snow::PlayableManager::GetInstance().Draw();
+    snow::PartnerSwitch::GetInstance().Draw();
     ActorMan::GetInstance().Draw();
 }
 
@@ -536,6 +551,7 @@ void CGameTask::ReleaseMap(void)
     CAudioMan::GetInstance().EndMap();
 
     // Retail keeps the player for the next map unless somebody else is played there.
+    snow::PartnerSwitch::GetInstance().EndMap();
     snow::PlayableManager::GetInstance().RemovePlayer();
     CameraManager::GetInstance().Remove(CSnowCamera::GetInstance());
     StateMessages::GetInstance().Clear();

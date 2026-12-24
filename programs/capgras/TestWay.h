@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "game/PlayerInput.h"
+#include "game/WayChase.h"
 #include "libtp/math/KMath.h"
 
 namespace snow
@@ -19,25 +20,6 @@ struct WayPlace
     tp::K_MATH::CVector m_Place;  // its height does not count
     bool m_bUses = false;         // presses the button for doors and people there, and is only then done
     bool m_bFights = false;       // from there on it fights until no enemy is near and nothing lies about, or for so long
-};
-
-/** @brief For tests: goes after somebody who may be anywhere in the map, by the nets of its ways, and jumps where it does not get on. */
-class TestChase
-{
-public:
-    /** @brief The way to go now, over the ground, towards somebody who is this way from the player. */
-    tp::K_MATH::CVector GetWay(const tp::K_MATH::CVector& Now, const tp::K_MATH::CVector& Straight, float Seconds);
-
-    /** @brief Whether it is time to jump. */
-    bool Jumps(void) const noexcept { return m_bJumps; }
-
-private:
-    std::vector<tp::K_MATH::CVector> m_Route;
-    size_t m_Next = 0;
-    float m_RouteSeconds = 0.0f; // that the route has been good for
-    float m_StuckSeconds = 0.0f;
-    tp::K_MATH::CVector m_StuckPlace;
-    bool m_bJumps = false;
 };
 
 /**

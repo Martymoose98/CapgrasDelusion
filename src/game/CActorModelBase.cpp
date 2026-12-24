@@ -63,7 +63,10 @@ bool CActorModelBase::SetModel(tp::fnd::SharedHandle<ResourcePack> Pack)
         Switches.m_bHasRimLight = HasRimLight();
         Switches.m_bHasOwnWorlds = HasTurningEyes();
 
-        if (!m_Mesh->Initialize(Graphics.GetDevice(), *pMeshPack, { &kHere, 1 }, tp::gx::SceneMesh::Kind::Moving, nullptr, Switches))
+        // Without a skeleton there are no bones to bring it to its place, as with Kaine's weapon: Draw does.
+        const auto MeshKind = HasSkeleton ? tp::gx::SceneMesh::Kind::Moving : tp::gx::SceneMesh::Kind::Placed;
+
+        if (!m_Mesh->Initialize(Graphics.GetDevice(), *pMeshPack, { &kHere, 1 }, MeshKind, nullptr, Switches))
         {
             m_Mesh.reset();
         }
@@ -517,7 +520,12 @@ void CActorModelBase::TurnEyes(void) noexcept
 
 void CActorModelBase::Draw(void)
 {
-    if (m_Mesh && m_Motion.IsCreated() && m_bIsModelShown)
+    if (m_Mesh && !m_Motion.IsCreated() && m_bIsModelShown)
+    {
+        ApplyFading();
+        m_Mesh->SetWorld(GetScaledPlace());
+    }
+    else if (m_Mesh && m_bIsModelShown)
     {
         if (HasTurningEyes())
         {

@@ -10,6 +10,7 @@
 #include "game/AssetManager.h"
 #include "game/CPointPathCamera.h"
 #include "game/CSnowCamera.h"
+#include "game/PartnerSwitch.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenEffects.h"
 #include "game/ScreenFade.h"
@@ -225,6 +226,8 @@ void ScriptPathScenes::BringActor(Walker& Who)
 
     if (Who.m_pWay->m_Name == kPlayer)
     {
+        snow::PartnerSwitch::GetInstance().Return();
+
         if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
         {
             pPlayer->EnterScene(true);

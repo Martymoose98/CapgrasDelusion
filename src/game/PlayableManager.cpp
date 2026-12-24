@@ -35,8 +35,8 @@ PlayableManager& PlayableManager::GetInstance(void)
 
 void PlayableManager::Choose(std::string Name, uint32_t Clothes)
 {
-    m_Name = std::move(Name);
-    m_Clothes = Clothes;
+    m_Packs.m_Name = std::move(Name);
+    m_Packs.m_Clothes = Clothes;
 }
 
 void PlayableManager::LoadFiles(void)
@@ -165,7 +165,7 @@ const BattleStatusSetting* PlayableManager::FindBattleSetting(void) const noexce
     return FindPayload<BattleStatusSetting>(kBattleFile, Bytes);
 }
 
-std::array<const PlayerParts*, 2> PlayableManager::FindParts(const PlayerSeed& Seed) const noexcept
+std::array<const PlayerParts*, 2> PlayableManager::FindParts(const PlayerSeed& Seed, uint32_t Clothes) const noexcept
 {
     capgras::ByteRange Bytes(nullptr, 0);
     const auto* const pPackage = FindPayload<PlayerSpecPackage>(kSpecFile, Bytes);
@@ -188,35 +188,62 @@ std::array<const PlayerParts*, 2> PlayableManager::FindParts(const PlayerSeed& S
     };
 
     const PlayerClothes* const pFirst = pSetup->m_PartsOfClothes.Get();
-    const char* const pModel = GetModelName(Seed, m_Clothes);
+    const char* const pModel = GetModelName(Seed, Clothes);
     const PlayerParts* pOfClothes = nullptr;
 
     if (pModel != nullptr && Bytes.ContainsArray(pFirst, pSetup->m_PartsOfClothesCount))
     {
-        const std::span<const PlayerClothes> Clothes(pFirst, pSetup->m_PartsOfClothesCount);
+        const std::span<const PlayerClothes> Rows(pFirst, pSetup->m_PartsOfClothesCount);
         const uint32_t Hash = tp::fnd::HashText(pModel);
         const auto Found =
-            std::find_if(Clothes.begin(), Clothes.end(), [Hash](const PlayerClothes& Next) { return Next.m_Model.m_Hash == Hash; });
+            std::find_if(Rows.begin(), Rows.end(), [Hash](const PlayerClothes& Next) { return Next.m_Model.m_Hash == Hash; });
 
-        pOfClothes = Found != Clothes.end() ? Find(Found->m_Row.Get()) : nullptr;
+        pOfClothes = Found != Rows.end() ? Find(Found->m_Row.Get()) : nullptr;
     }
 
     return { pOfClothes, Find(pSetup->m_Parts.Get()) };
 }
 
-bool PlayableManager::LoadPlayer(void)
+bool PlayableManager::Packs::IsLoading(void) const noexcept
 {
-    const PlayerSeed* const pSeed = FindSeed(m_Name.c_str());
+    const auto IsStillLoading = [](const auto& Pack) { return Pack && Pack->IsLoading(); };
 
-    if (pSeed == nullptr || GetModelName(*pSeed, m_Clothes) == nullptr)
+    return IsStillLoading(m_Model) || std::ranges::any_of(m_Actions, IsStillLoading);
+}
+
+PlayableManager::Packs PlayableManager::LoadPacks(const char* Name, uint32_t Clothes) const
+{
+    Packs Result = { .m_Name = Name, .m_Clothes = Clothes };
+    const PlayerSeed* const pSeed = FindSeed(Name);
+
+    if (pSeed == nullptr || GetModelName(*pSeed, Clothes) == nullptr)
     {
-        capgras::Log("nobody is called %s among those who can be played", m_Name.c_str());
-        return false;
+        capgras::Log("nobody is called %s among those who can be played", Name);
+        return Result;
     }
 
-    std::string Name = std::string(kModelFolder) + GetModelName(*pSeed, m_Clothes);
-    std::transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
-    m_Model = AssetManager::GetInstance().Load(AssetManager::Owner::Always, Name.c_str());
+    std::string Model = std::string(kModelFolder) + GetModelName(*pSeed, Clothes);
+    std::transform(Model.begin(), Model.end(), Model.begin(), [](unsigned char Letter) { return static_cast<char>(tolower(Letter)); });
+    Result.m_Model = AssetManager::GetInstance().Load(AssetManager::Owner::Always, Model.c_str());
+
+    for (const tp::fnd::RelPtr<char>& File : std::span(pSeed->m_ActionFiles.Get(), pSeed->m_ActionCount))
+    {
+        Result.m_Actions.push_back(
+            AssetManager::GetInstance().Load(AssetManager::Owner::Always, (std::string(kActionFolder) + File.Get()).c_str()));
+    }
+
+    return Result;
+}
+
+bool PlayableManager::LoadPlayer(void)
+{
+    const PlayerSeed* const pSeed = FindSeed(m_Packs.m_Name.c_str());
+    m_Packs = LoadPacks(std::string(m_Packs.m_Name).c_str(), m_Packs.m_Clothes);
+
+    if (pSeed == nullptr || !m_Packs.m_Model)
+    {
+        return false;
+    }
 
     const char* const pBook = pSeed->m_Book.Get();
     m_BookModel = pBook != nullptr && *pBook != '\0'
@@ -231,14 +258,6 @@ bool PlayableManager::LoadPlayer(void)
                                           : tp::fnd::SharedHandle<tp::res::ResourcePack>();
     }
 
-    m_Actions.clear();
-
-    for (const tp::fnd::RelPtr<char>& File : std::span(pSeed->m_ActionFiles.Get(), pSeed->m_ActionCount))
-    {
-        m_Actions.push_back(
-            AssetManager::GetInstance().Load(AssetManager::Owner::Always, (std::string(kActionFolder) + File.Get()).c_str()));
-    }
-
     return true;
 }
 
@@ -246,8 +265,7 @@ bool PlayableManager::IsLoading(void) const noexcept
 {
     const auto IsStillLoading = [](const auto& Pack) { return Pack && Pack->IsLoading(); };
 
-    return IsStillLoading(m_Model) || IsStillLoading(m_BookModel) || std::ranges::any_of(m_HandModels, IsStillLoading) ||
-           std::ranges::any_of(m_Actions, IsStillLoading);
+    return m_Packs.IsLoading() || IsStillLoading(m_BookModel) || std::ranges::any_of(m_HandModels, IsStillLoading);
 }
 
 /** @brief The files of actions in a PACK. */
@@ -271,10 +289,8 @@ static void AddActions(ActorPlayable& Player, const tp::fnd::SharedHandle<tp::re
  * @brief Deliberate difference from retail: there the player goes on from map to map and gets the numbers once, which fills life and magic
  * up (0x140407A70). Ours is a new actor in each map, and keeps what it had.
  */
-static void GiveNumbers(ActorPlayable& Player, const StatusSpec* pSpec) noexcept
+static void GiveNumbers(ActorPlayable& Player, const StatusSpec* pSpec, CPlayerParam& Numbers) noexcept
 {
-    CPlayerParam& Numbers = CPlayerParam::Get(0);
-
     if (Numbers.GetSpec() != pSpec)
     {
         Numbers.SetSpec(pSpec);
@@ -289,14 +305,14 @@ static void GiveNumbers(ActorPlayable& Player, const StatusSpec* pSpec) noexcept
     Player.SetParameters(&Numbers);
 }
 
-bool PlayableManager::CreatePlayer(void)
+std::unique_ptr<ActorPlayable> PlayableManager::MakeActor(const Packs& Files, WeaponMan& Weapons, CPlayerParam& Numbers) const
 {
-    const PlayerSeed* const pSeed = FindSeed(m_Name.c_str());
+    const PlayerSeed* const pSeed = FindSeed(Files.m_Name.c_str());
     auto Made = std::make_unique<ActorPlayable>();
 
-    if (pSeed == nullptr || !Made->SetModel(m_Model))
+    if (pSeed == nullptr || !Made->SetModel(Files.m_Model))
     {
-        return false;
+        return nullptr;
     }
 
     if (const RunnerSpec* const pSpec = FindRunnerSpec(*pSeed))
@@ -305,7 +321,7 @@ bool PlayableManager::CreatePlayer(void)
     }
     else
     {
-        capgras::Log("no numbers say how %s moves", m_Name.c_str());
+        capgras::Log("no numbers say how %s moves", Files.m_Name.c_str());
     }
 
     if (const DamageSpec* const pSpec = FindDamageSpec(*pSeed))
@@ -313,24 +329,42 @@ bool PlayableManager::CreatePlayer(void)
         Made->SetDamageSpec(*pSpec);
     }
 
+    Made->SetBelongings(Weapons, Numbers);
     Made->GetTargetFinder().SetSpec(FindTargetSpec(*pSeed));
     Made->SetCommonSpec(FindCommonSpec());
-    GiveNumbers(*Made, FindStatusSpec(*pSeed));
+    GiveNumbers(*Made, FindStatusSpec(*pSeed), Numbers);
 
-    for (const auto& Pack : m_Actions)
+    for (const auto& Pack : Files.m_Actions)
     {
         AddActions(*Made, Pack);
     }
 
-    const auto [pOfClothes, pCommon] = FindParts(*pSeed);
+    const auto [pOfClothes, pCommon] = FindParts(*pSeed, Files.m_Clothes);
     Made->SetParts(pOfClothes, pCommon);
     Made->SetSeed(*pSeed);
+    Made->SetDashesByItself(m_bDashesByItself);
 
+    return Made;
+}
+
+std::unique_ptr<ActorPlayable> PlayableManager::Exchange(std::unique_ptr<ActorPlayable> pOther) noexcept
+{
+    return std::exchange(m_Player, std::move(pOther));
+}
+
+bool PlayableManager::CreatePlayer(void)
+{
     const CPlayerParam& Numbers = CPlayerParam::Get(0);
+    std::unique_ptr<ActorPlayable> Made = MakeActor(m_Packs, WeaponMan::GetInstance(), CPlayerParam::Get(0));
+
+    if (Made == nullptr)
+    {
+        return false;
+    }
+
     capgras::Log("the player: level %d, life %d of %d, attack %d, %d against a guard, %d against endurance", Numbers.GetLevel() + 1,
                  Numbers.GetLife(), Numbers.GetMaxLife(), Numbers.GetAttack(), Numbers.GetGuardAttack(), Numbers.GetEnduranceAttack());
 
-    Made->SetDashesByItself(m_bDashesByItself);
     m_Player = std::move(Made);
     CreateBook();
 
@@ -401,8 +435,8 @@ void PlayableManager::Update(float Seconds)
             m_Player->Execute(Seconds * m_Player->GetSpeed());
         }
 
-        WeaponMan::GetInstance().PrepareExecute(Seconds);
-        WeaponMan::GetInstance().Execute(Seconds);
+        m_Player->GetWeapons().PrepareExecute(Seconds);
+        m_Player->GetWeapons().Execute(Seconds);
     }
 
     if (m_Player && m_Book)
@@ -426,10 +460,10 @@ void PlayableManager::PlaceWeapon(void)
     const CActor& Owner = pCarrier != nullptr ? static_cast<const CActor&>(*pCarrier) : *m_Player;
     const bool IsShown = Owner.IsShown() && m_Player->IsWeaponShown() && m_bShowsWeaponInScene;
 
-    WeaponMan::GetInstance().Place(pCarrier != nullptr
-                                       ? m_Player->GetWeaponPlaceOn(*pCarrier, m_bHasWeaponInHandInScenes, m_bWeaponGoesOver)
-                                       : m_Player->GetWeaponPlace(),
-                                   IsShown);
+    m_Player->GetWeapons().Place(pCarrier != nullptr
+                                     ? m_Player->GetWeaponPlaceOn(*pCarrier, m_bHasWeaponInHandInScenes, m_bWeaponGoesOver)
+                                     : m_Player->GetWeaponPlace(),
+                                 IsShown);
 }
 
 void PlayableManager::UpdateModel(float Seconds)
@@ -447,7 +481,7 @@ void PlayableManager::UpdateModel(float Seconds)
         }
 
         PlaceWeapon();
-        WeaponMan::GetInstance().UpdateModel(Seconds, m_Player->IsMovedByScene() ? 1.0f : m_Player->GetDither());
+        m_Player->GetWeapons().UpdateModel(Seconds, m_Player->IsMovedByScene() ? 1.0f : m_Player->GetDither());
     }
 
     if (m_Player && m_Book)
@@ -466,7 +500,7 @@ void PlayableManager::Draw(void)
 
     if (m_Player)
     {
-        WeaponMan::GetInstance().Draw();
+        m_Player->GetWeapons().Draw();
     }
 
     if (m_Book && m_Book->IsShown())
@@ -478,8 +512,7 @@ void PlayableManager::Draw(void)
 void PlayableManager::Finalize(void) noexcept
 {
     RemovePlayer();
-    m_Actions.clear();
-    m_Model.Reset();
+    m_Packs = { .m_Name = m_Packs.m_Name, .m_Clothes = m_Packs.m_Clothes };
     m_BookModel.Reset();
     m_HandModels = {};
     m_Files.Reset();

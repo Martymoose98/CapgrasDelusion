@@ -18,6 +18,9 @@
 #include "game/TargetFinder.h"
 #include "game/TargetTurn.h"
 
+class CPlayerParam;
+class WeaponMan;
+
 namespace snow
 {
 
@@ -74,6 +77,17 @@ public:
 
     /** @brief 499: what the seed says beside the model. 0x1406CC840 (read in parts). */
     void SetSeed(const PlayerSeed& Seed);
+
+    /** @brief Whose weapons and numbers it has. Those of the player, unless somebody else is played for a while. Ours. */
+    void SetBelongings(WeaponMan& Weapons, CPlayerParam& Numbers) noexcept;
+    WeaponMan& GetWeapons(void) const noexcept { return *m_pWeapons; }
+
+    /** @brief Ours: a program has its hands, and it goes along with whoever is played. Then camera, picture and clock are not its own. */
+    void SetBuddy(bool Value) noexcept { m_bIsBuddy = Value; }
+    bool IsBuddy(void) const noexcept { return m_bIsBuddy; }
+
+    /** @brief What the scripts have said about whoever is played holds for this one now. Ours. */
+    void TakeRulesOf(const ActorPlayable& Other) noexcept;
 
     /** @brief 501: the devices as this frame sees them. 0x1406C9750 and 0x1406BCB40 (read), but for what scripts and menus hold back. */
     void SetInput(const PlayerInput& Input, float Seconds) noexcept;
@@ -512,6 +526,10 @@ private:
     void UpdateReserved(void);
     std::string GetStart(MoveKind From, bool ByMode) const;
 
+    WeaponMan* m_pWeapons;                       // ours, as are the next three
+    CPlayerParam* m_pNumbers;
+    int32_t m_KnownWeapon = -1;                  // for which OnWeaponChange was
+    bool m_bIsBuddy = false;
     PlayerRecovery m_Recovery;                   // +0x60788
     ActionMagicController m_Magic{ *this };      // +0x67CA0
     MagicMarker m_MagicMarker;                   // +0x6DA20

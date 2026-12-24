@@ -1,5 +1,7 @@
 #include "game/ButtonSigns.h"
 
+#include "game/CPlayerParam.h"
+
 #include <algorithm>
 #include <iterator>
 #include <utility>
@@ -167,7 +169,8 @@ uint32_t ButtonSigns::GetSignOfMagic(uint32_t Magic) const noexcept
     static constexpr size_t kFirstMagicAction = 4;
 
     const GameSaveData& Data = GameProgress::GetInstance().GetData();
-    const auto& Slots = Data.m_bIsKaineStory == 1 ? Data.m_KaineMagicSlots : Data.m_MagicSlots;
+    const bool IsKaine = Data.m_bIsKaineStory == 1 || CPlayerParam::GetPlayedNumber() != 0;
+    const auto& Slots = IsKaine ? Data.m_KaineMagicSlots : Data.m_MagicSlots;
     uint32_t Sign = kNoSign;
 
     for (size_t Slot = 0; Slot < std::size(Slots); ++Slot)

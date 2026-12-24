@@ -10,6 +10,7 @@
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "game/BuddyTurn.h"
 #include "game/CollisionWorld.h"
 #include "libtp/xon/ResXon.h"
 
@@ -754,6 +755,11 @@ float CSnowCamera::Rotator::Update(float Angle, float Seconds, bool IsTurnedByHa
 void CSnowCamera::StartForAction(snow::ActionLayer Layer, const CVector& Value, bool Adds, bool EndsByHand,
                                  const LerpOption& Option) noexcept
 {
+    if (snow::BuddyTurn::IsOn())
+    {
+        return;
+    }
+
     using snow::ActionLayer;
     using ViewKind = LayeredValue<float, kViewLayers>::Kind;
     using OffsetKind = LayeredValue<Vector, kOffsetLayers>::Kind;
@@ -815,6 +821,11 @@ void CSnowCamera::StartForAction(snow::ActionLayer Layer, const CVector& Value, 
 
 void CSnowCamera::EndForAction(snow::ActionLayer Layer, const LerpOption& Option) noexcept
 {
+    if (snow::BuddyTurn::IsOn())
+    {
+        return;
+    }
+
     // As in retail, a layer that the player's hands have ended goes back once more, from where it was then.
     switch (Layer)
     {

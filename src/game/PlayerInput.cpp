@@ -28,4 +28,13 @@ CVector TurnByCamera(const CMatrix& Camera, const StickInput& Stick) noexcept
     return Direction * std::min(Length, 1.0f);
 }
 
+StickInput FindStick(const tp::K_MATH::CMatrix& Camera, const tp::K_MATH::CVector& Way) noexcept
+{
+    const tp::K_MATH::CVector Ahead = TurnByCamera(Camera, { 0.0f, 1.0f });
+    const tp::K_MATH::CVector Right = TurnByCamera(Camera, { 1.0f, 0.0f });
+    const float Length = std::max(tp::K_MATH::GetLength(Way), tp::K_MATH::kEpsilon);
+
+    return { tp::K_MATH::DotProduct(Way, Right) / Length, tp::K_MATH::DotProduct(Way, Ahead) / Length };
+}
+
 } // namespace snow

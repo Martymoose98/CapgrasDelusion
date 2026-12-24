@@ -21,6 +21,7 @@
 #include "game/EventBlurs.h"
 #include "game/EventCards.h"
 #include "game/EventSceneLists.h"
+#include "game/PartnerSwitch.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenEffects.h"
 #include "game/ScreenFade.h"
@@ -423,6 +424,8 @@ bool CEventMan::Start(const StartValues& Values)
     Cameras.SetActive(Camera, Values.m_CameraBlendIn, CameraBlend::FromPicture);
 
     m_Actors.Create(m_Text);
+
+    snow::PartnerSwitch::GetInstance().Return();
 
     if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
     {

@@ -19,7 +19,6 @@ static constexpr const char* kParamPack = "param/xon/weapon_param"; // 0x14122D3
 static constexpr const char* kSpecFile = "weapon_spec.bxon";        // 0x14122D400
 static constexpr const char* kSwingFile = "weapon_swing_app.bxon";
 static constexpr const char* kModelFolder = "snow/weapon/";
-static constexpr int32_t kKaineWeapon = 14;
 
 std::span<const WeaponSpec> snow::WeaponSpecPackage::Get(std::span<const uint8_t> File) const noexcept
 {
@@ -66,7 +65,7 @@ size_t snow::WeaponSwingPackage::FindLevel(float Share) const noexcept
 
 const snow::WeaponStrength* WeaponMan::FindChosenStrength(void) const noexcept
 {
-    const WeaponSpec* const pSpec = FindSpec(GetChosen());
+    const WeaponSpec* const pSpec = FindSpec(GetCarried());
 
     if (pSpec == nullptr || pSpec->m_Number < 0 || static_cast<size_t>(pSpec->m_Number) >= GameSaveData::kWeaponCount)
     {
@@ -212,6 +211,12 @@ void WeaponMan::Ask(int32_t Weapon)
 
 void WeaponMan::Load(void)
 {
+    if (m_Only)
+    {
+        Ask(*m_Only);
+        return;
+    }
+
     const GameSaveData& Data = GameProgress::GetInstance().GetData();
 
     for (const int32_t Weapon : Data.m_WeaponsOfKinds)
@@ -264,7 +269,7 @@ void WeaponMan::SetModels(void)
 
 CActorWeapon* WeaponMan::GetCurrent(void) noexcept
 {
-    const WeaponSpec* const pSpec = FindSpec(GetChosen());
+    const WeaponSpec* const pSpec = FindSpec(GetCarried());
 
     return pSpec != nullptr && static_cast<size_t>(pSpec->m_Kind) < m_Slots.size()
                ? m_Slots[static_cast<size_t>(pSpec->m_Kind)].m_Actor.get()

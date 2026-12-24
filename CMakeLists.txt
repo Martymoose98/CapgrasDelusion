@@ -725,6 +725,7 @@ add_library(game STATIC
     src/game/BookTabs.h
     src/game/BookWeapons.cpp
     src/game/BookWords.cpp
+    src/game/BuddyTurn.h
     src/game/BulletAbility.h
     src/game/BulletAims.cpp
     src/game/BulletAims.h
@@ -1026,6 +1027,8 @@ add_library(game STATIC
     src/game/ParameterSet.h
     src/game/PartPlace.cpp
     src/game/PartPlace.h
+    src/game/PartnerSwitch.cpp
+    src/game/PartnerSwitch.h
     src/game/PathFile.cpp
     src/game/PathFile.h
     src/game/PathGraph.cpp
@@ -1241,6 +1244,8 @@ add_library(game STATIC
     src/game/VariableGauge.h
     src/game/ViewCone.cpp
     src/game/ViewCone.h
+    src/game/WayChase.cpp
+    src/game/WayChase.h
     src/game/WayTrail.cpp
     src/game/WayTrail.h
     src/game/WeaponMan.cpp

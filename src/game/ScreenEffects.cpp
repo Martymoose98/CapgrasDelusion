@@ -7,6 +7,8 @@
 #include "libtp/gx/KeptShare.h"
 #include "libtp/math/VectorMath.h"
 
+#include "game/BuddyTurn.h"
+
 namespace snow
 {
 
@@ -27,6 +29,11 @@ static float GetFalling(float Value, float Time, float Seconds) noexcept
 
 void ScreenEffects::SetCameraBlur(float Seconds, float Strength, float Decay) noexcept
 {
+    if (BuddyTurn::IsOn())
+    {
+        return;
+    }
+
     if (m_bCrossFades)
     {
         return;

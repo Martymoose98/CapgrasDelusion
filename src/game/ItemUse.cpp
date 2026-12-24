@@ -55,7 +55,7 @@ static std::optional<Dose> FindDose(const ItemRecord& Item)
     {
         const auto Percent = static_cast<int32_t>(Item.GetEffect(Kind::LifePercent));
 
-        return Dose{ Benefit::Heal, Percent * CPlayerParam::Get(0).GetMaxLife() / static_cast<int32_t>(kPercent) };
+        return Dose{ Benefit::Heal, Percent * CPlayerParam::GetPlayed().GetMaxLife() / static_cast<int32_t>(kPercent) };
     }
 
     case GetBit(Kind::Life) | GetBit(Kind::Seconds):
@@ -90,7 +90,7 @@ static std::optional<Dose> FindDose(const ItemRecord& Item)
 /** @brief 0x1406B6C00 (read), as far as it is built: healing needs a wound, and what is not built cannot be used yet. */
 static bool WouldHelp(const Dose& Given) noexcept
 {
-    const CPlayerParam& Player = CPlayerParam::Get(0);
+    const CPlayerParam& Player = CPlayerParam::GetPlayed();
 
     if (Given.m_Benefit != Benefit::Heal)
     {
@@ -144,7 +144,7 @@ bool ItemUse::Use(int32_t Item)
     }
 
     const Dose Given = *FindDose(*CItemDatabase::GetInstance().Find(Item));
-    CPlayerParam& Player = CPlayerParam::Get(0);
+    CPlayerParam& Player = CPlayerParam::GetPlayed();
     Player.SetLife(Player.GetLife() + Given.m_Value);
 
     if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())

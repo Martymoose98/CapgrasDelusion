@@ -34,6 +34,7 @@ struct PlayerInput
     bool m_bJumpHeld = false;    // the same while it is down
     bool m_bUsePressed = false;  // logical button 0x2000011: a door, somebody to talk to
     bool m_bResetsView = false;  // the right stick is pressed
+    bool m_bSwitchPressed = false; // ours: the one who goes along is played instead
     uint8_t m_FightHeld = 0;     // a bit for each FightButton that is down
 };
 
@@ -53,5 +54,8 @@ namespace snow
  * @param Camera looks along its third column and has its left in the first.
  */
 tp::K_MATH::CVector TurnByCamera(const tp::K_MATH::CMatrix& Camera, const StickInput& Stick) noexcept;
+
+/** @brief The other way round, for hands that are moved by the program: the stick, all the way out, for a way over the ground. Ours. */
+StickInput FindStick(const tp::K_MATH::CMatrix& Camera, const tp::K_MATH::CVector& Way) noexcept;
 
 } // namespace snow

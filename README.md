@@ -146,6 +146,7 @@ capgras --game "<game folder>" --start menu --language jp
 | talk, open, take | F | B | |
 | the home menu: things, weapons, healing | P | Start | |
 | the large map | M | Back | |
+| play Kaine instead, and back again, when she is there (ours) | G | press the left stick | |
 | writes into the log where the player stands (ours, for reporting faults) | F9 | | |
 | the parts of the picture, one by one, and the finished one (ours) | F1 to F7, F8 | | |
 
@@ -156,6 +157,10 @@ save file is only read, never written, and `--save none` leaves it alone. What y
 **Chapters**, which the game itself does not have: the title's menu has an entry of ours, with a list of the places to which the story leads.
 The game begins there with what a player has by then. For the tasks that have no fixed order it also asks which are done, and allows only
 what the game does.
+
+**Kaine can be played**, which the game itself allows nowhere in these maps: G or the left stick changes over to her as soon as she goes
+along, and back. Whoever is not played follows and, if it is the player, fights by himself. For scenes, talks and doors the player is back
+at once.
 
 **The scenes of the story** can be looked at one by one, which the game itself has nothing for. `--scenes` lists all that the archives
 have, with the map and the length of each and what is still missing in it; typing filters the list, and Enter plays the chosen one in its

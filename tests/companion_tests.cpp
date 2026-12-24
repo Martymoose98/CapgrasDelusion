@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "game/ActorWhiteBook.h"
+#include "game/BuddyTurn.h"
 #include "game/CActor.h"
 #include "game/CActorPartner.h"
 #include "game/CPlayerParam.h"
@@ -21,11 +22,14 @@
 #include "game/GameProgress.h"
 #include "game/GameSaveData.h"
 #include "game/HeadLook.h"
+#include "game/HitStop.h"
 #include "game/ModelParts.h"
 #include "game/PlayerNeckController.h"
 #include "game/PlayerRecovery.h"
+#include "game/PlayerSpec.h"
 #include "game/StatusSpec.h"
 #include "game/PartPlace.h"
+#include "game/PlayerInput.h"
 #include "game/WayTrail.h"
 #include "game/WeaponMan.h"
 #include "libtp/fnd/Hash.h"
@@ -782,8 +786,60 @@ static void TestMagicSlots(void)
     CHECK(Has(0, 3, 1, 2));
 }
 
+/** @brief Who goes along instead of being played, and whoever is played instead: whose weapon, whose life, whose picture. */
+static void TestSwitching(void)
+{
+    static constexpr int32_t kLife = 40;
+    static constexpr int32_t kHerLife = 25;
+
+    // A weapon that is always the same one, and that of the save.
+    GameSaveData& Data = GameProgress::GetInstance().GetData();
+    Data.m_Weapon = 3;
+    CHECK(WeaponMan(WeaponMan::kKaineWeapon).GetCarried() == WeaponMan::kKaineWeapon && WeaponMan().GetCarried() == 3);
+
+    // The gauge and the scripts ask for the life of whoever is played.
+    Data.m_Life[0] = kLife;
+    Data.m_Life[1] = kHerLife;
+    CHECK(GameProgress::GetInstance().GetLife() == kLife);
+    CPlayerParam::SetPlayed(1);
+    CHECK(GameProgress::GetInstance().GetLife() == kHerLife && &CPlayerParam::GetPlayed() == &CPlayerParam::Get(1));
+    CPlayerParam::SetPlayed(0);
+    CHECK(&CPlayerParam::GetPlayed() == &CPlayerParam::Get(0));
+
+    // A blow of who goes along does not stop the clock.
+    snow::HitStop& Stop = snow::HitStop::GetInstance();
+    snow::HitStopSpec Spec = {};
+    Spec.m_Seconds = 0.1f;
+    Spec.m_OtherSeconds = 0.1f;
+    Spec.m_bAlways = 1;
+    Stop.Clear();
+
+    {
+        const snow::BuddyTurn Turn;
+        Stop.Start(Spec, nullptr);
+        CHECK(snow::BuddyTurn::IsOn() && Stop.GetRate() == 1.0f);
+    }
+
+    CHECK(!snow::BuddyTurn::IsOn());
+    Stop.Start(Spec, nullptr);
+    CHECK(Stop.GetRate() < 1.0f);
+    Stop.Clear();
+
+    // The stick for a way is the one that leads there, wherever the camera looks, but for an axis that is out by less than a twentieth.
+    static constexpr float kDeadZone = 0.051f;
+
+    for (const float Yaw : { 0.0f, 0.7f, 2.5f, -1.9f })
+    {
+        const tp::K_MATH::CMatrix Camera = tp::K_MATH::MakeRotationY(Yaw);
+        const CVector Way = { 0.6f, 0.0f, -0.8f };
+        const CVector Back = snow::TurnByCamera(Camera, snow::FindStick(Camera, Way * 7.0f));
+        CHECK(tp::K_MATH::GetLength(tp::K_MATH::GetDirection(Back) - Way) < kDeadZone);
+    }
+}
+
 int main(void)
 {
+    TestSwitching();
     TestTrail();
     TestKaine();
     TestKaineOnTheWay();

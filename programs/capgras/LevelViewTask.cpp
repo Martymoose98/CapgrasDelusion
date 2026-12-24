@@ -41,6 +41,7 @@
 #include "game/LoadingScreen.h"
 #include "game/MapInfoWindow.h"
 #include "game/PhysicsBoneManager.h"
+#include "game/PartnerSwitch.h"
 #include "game/PlayableManager.h"
 #include "game/RadioWindow.h"
 #include "game/ScreenFade.h"
@@ -465,15 +466,9 @@ static void LogNearestActor(const tp::K_MATH::CVector& Place, const CActor* pExc
     }
 }
 
-/** @brief The two directions of the stick for a way over the ground, as the camera has them. */
-static decltype(PlayerInput::m_Move) GetStickTo(const tp::K_MATH::CVector& Way) noexcept
+static StickInput GetStickTo(const tp::K_MATH::CVector& Way) noexcept
 {
-    const tp::K_MATH::CMatrix& Camera = CameraManager::GetInstance().GetMatrix();
-    const tp::K_MATH::CVector Ahead = snow::TurnByCamera(Camera, { 0.0f, 1.0f });
-    const tp::K_MATH::CVector Right = snow::TurnByCamera(Camera, { 1.0f, 0.0f });
-    const float Length = std::max(tp::K_MATH::GetLength(Way), tp::K_MATH::kEpsilon);
-
-    return { tp::K_MATH::DotProduct(Way, Right) / Length, tp::K_MATH::DotProduct(Way, Ahead) / Length };
+    return snow::FindStick(CameraManager::GetInstance().GetMatrix(), Way);
 }
 
 PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt, float DeltaSeconds)
@@ -676,9 +671,10 @@ PlayerInput LevelViewTask::GetHands(float DeltaSeconds) noexcept
         Input = Hands[m_Hand - 1].m_Input;
         Input.m_bJumpPressed = false;
         Input.m_bUsePressed = false;
+        Input.m_bSwitchPressed = false;
     }
 
-    if (m_Hand > 0 && Hands[m_Hand - 1].m_bHunts)
+    if (m_Hand > 0 && Hands[m_Hand - 1].m_bHunts && !Input.m_bSwitchPressed)
     {
         Input = Hunt(Hands[m_Hand - 1].m_Input.m_FightHeld, Hands[m_Hand - 1].m_AfterHunt, DeltaSeconds);
     }
@@ -1464,7 +1460,18 @@ void LevelViewTask::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     CGameTask::GetInstance().Draw();
     AddActor(snow::PlayableManager::GetInstance().GetPlayer());
-    AddActor(WeaponMan::GetInstance().GetCurrent());
+
+    if (const snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        AddActor(pPlayer->GetWeapons().GetCurrent());
+    }
+
+    if (const snow::ActorPlayable* const pBuddy = snow::PartnerSwitch::GetInstance().GetBuddy())
+    {
+        AddActor(pBuddy);
+        AddActor(pBuddy->GetWeapons().GetCurrent());
+    }
+
     AddActor(snow::PlayableManager::GetInstance().GetBook());
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())

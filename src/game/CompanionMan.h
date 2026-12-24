@@ -39,6 +39,9 @@ public:
     void SetPresent(Who Which, bool Value) noexcept;
     bool IsPresent(Who Which) const noexcept { return Which == Who::Kaine && m_bIsKainePresent; }
 
+    /** @brief While the hands move her, the one who goes along by herself is not to be seen. Ours. */
+    void SetKainePlayed(bool Value) noexcept;
+
     void Finalize(void) noexcept;
 
 private:
@@ -47,4 +50,5 @@ private:
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
     CActor::Handle m_Kaine;
     bool m_bIsKainePresent = false; // +0x15120 of her
+    bool m_bIsKainePlayed = false;
 };

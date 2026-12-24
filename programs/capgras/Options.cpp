@@ -283,6 +283,7 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
     static constexpr const char* kJump = ",jump";
     static constexpr const char* kUse = ",use";
     static constexpr const char* kLife = ",life=";
+    static constexpr const char* kSwitch = ",switch";
     static constexpr const char* kHunt = ",hunt";
     static constexpr int kPlaceValues = 2;
 
@@ -309,6 +310,8 @@ static bool ParseHands(const char* Value, std::vector<HandStep>& Steps)
         Value += Step.m_Input.m_bJumpPressed ? strlen(kJump) : 0;
         Step.m_Input.m_bUsePressed = strncmp(Value, kUse, strlen(kUse)) == 0;
         Value += Step.m_Input.m_bUsePressed ? strlen(kUse) : 0;
+        Step.m_Input.m_bSwitchPressed = strncmp(Value, kSwitch, strlen(kSwitch)) == 0;
+        Value += Step.m_Input.m_bSwitchPressed ? strlen(kSwitch) : 0;
 
         if (strncmp(Value, kLife, strlen(kLife)) == 0)
         {
@@ -407,7 +410,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--enemies <number>,...]: groups of enemies out of the map's table, at the same time, and how\n"
            "                    far away they are, every two seconds\n"
            "           [--people]: the log says every ten seconds how the people of the map get on\n"
-           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use][,life=<number>][,light][,heavy]\n"
+           "           [--hands <seconds>:<right>,<ahead>[,<look right>,<look up>][,jump|,use|,switch][,life=<number>][,light][,heavy]\n"
            "                    [,slot1 to ,slot4][,lock][,hunt[:<x>,<z>]: goes to the nearest enemy and strikes, or holds the\n"
            "                    buttons before it, and to a place when there is none]_...]\n"
            "           [--way <x>,<z>[,use][,fight]_...]: the player walks from place to place by the map's own ways, in the next map,\n"

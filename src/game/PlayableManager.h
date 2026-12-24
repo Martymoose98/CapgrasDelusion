@@ -18,6 +18,9 @@
 #include "libtp/res/ResourcePack.h"
 #include "libtp/xon/Bxon.h"
 
+class CPlayerParam;
+class WeaponMan;
+
 namespace snow
 {
 
@@ -26,6 +29,7 @@ struct PlayerSeed
 {
     static constexpr uint32_t kClothes = 5;
     static constexpr uint8_t kBoy = 0; // m_Number of the first Nier: 0x1403B0C50 (read)
+    static constexpr uint8_t kKaine = 4;
 
     tp::xon::hash_utf8_ptr m_Name;            // "nierB", "nierT", "nierY", "nierF" or "kaineE"
     uint32_t m_Unknown08[2];                  // 0
@@ -57,6 +61,17 @@ struct PlayerSeedPackage
 class PlayableManager
 {
 public:
+    /** @brief The files of somebody who can be played. Ours. */
+    struct Packs
+    {
+        std::string m_Name;
+        uint32_t m_Clothes = 0;
+        tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
+        std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Actions;
+
+        bool IsLoading(void) const noexcept;
+    };
+
     /** @brief 0x140086870 (read). */
     static PlayableManager& GetInstance(void);
 
@@ -70,6 +85,15 @@ public:
     /** @brief Asks for the model, once the files are there. False for a name that is not in them. Part of 0x14070F8A0 (read). */
     bool LoadPlayer(void);
     bool IsLoading(void) const noexcept;
+
+    /** @brief Asks for the files of one of the five; without a model if there is nobody of that name. A part of LoadPlayer. */
+    Packs LoadPacks(const char* Name, uint32_t Clothes) const;
+
+    /** @brief An actor out of them, or null. The part of 0x14063BD40 (read) that is the same for everybody. */
+    std::unique_ptr<ActorPlayable> MakeActor(const Packs& Files, WeaponMan& Weapons, CPlayerParam& Numbers) const;
+
+    /** @brief Somebody else is played from now on, until this is called again with the one before. Ours. @return who was played */
+    std::unique_ptr<ActorPlayable> Exchange(std::unique_ptr<ActorPlayable> pOther) noexcept;
 
     /** @brief 0x14063BD40 (read). */
     bool CreatePlayer(void);
@@ -98,7 +122,7 @@ public:
     const StatusSpec* FindStatusSpec(const PlayerSeed& Seed) const noexcept;
 
     /** @brief The places on a player for weapons and more, those of its clothes first; null for none. Part of 0x1406CCE20 (read). */
-    std::array<const PlayerParts*, 2> FindParts(const PlayerSeed& Seed) const noexcept;
+    std::array<const PlayerParts*, 2> FindParts(const PlayerSeed& Seed, uint32_t Clothes) const noexcept;
 
     /** @brief What is the same for all players, and when there is a fight; null without the files. 0x14063D160 (read). */
     const PlayerCommonSpec* FindCommonSpec(void) const noexcept;
@@ -159,14 +183,11 @@ private:
     template <typename T>
     const T* FindPayload(const char* File, capgras::ByteRange& Bytes) const noexcept;
 
-    std::string m_Name = "nierB"; // whom the first village knows
-    uint32_t m_Clothes = 0;
+    Packs m_Packs = { .m_Name = "nierB" }; // whom the first village knows
     bool m_bDashesByItself = false; // until SystemSettings has the save's
     bool m_bStrikesAll = false;
     bool m_bAlwaysStrikesAll = false;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
-    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Model;
-    std::vector<tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Actions;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_BookModel;
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, 2> m_HandModels; // a left one and a right one
     std::unique_ptr<ActorPlayable> m_Player; // +0x10B0

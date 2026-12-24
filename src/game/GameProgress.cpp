@@ -312,14 +312,14 @@ bool GameProgress::HasFragment(void) const noexcept
 
 int32_t GameProgress::GetLife(void) const noexcept
 {
-    return m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLife : m_Data.m_Life[0];
+    return m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLife : m_Data.m_Life[CPlayerParam::GetPlayedNumber()];
 }
 
-int32_t GameProgress::GetMaxLife(void) const noexcept { return CPlayerParam::Get(0).GetMaxLife(); }
+int32_t GameProgress::GetMaxLife(void) const noexcept { return CPlayerParam::GetPlayed().GetMaxLife(); }
 
 void GameProgress::SetLife(int32_t Value) noexcept
 {
-    int32_t& Life = m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLife : m_Data.m_Life[0];
+    int32_t& Life = m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLife : m_Data.m_Life[CPlayerParam::GetPlayedNumber()];
     Life = std::clamp(Value, 0, GetMaxLife());
 }
 

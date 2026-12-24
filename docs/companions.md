@@ -220,3 +220,26 @@ For the book: `_SetHaveWhiteBook`, `_ForceActivateMagicBookModel` and `_ResetAct
 For those who go along: `_ActivateUniqueActor` and `_DisactivateUniqueActor`, `_SetUniqueActorVisible`, `_SetUniqueActorMoveArea`,
 `_SetKaineEnableJump`, `_SetPartnerCheckAICollision` (then the walls for the computer's actors stop them, too), and all that places and
 leads people: `_SetUniqueActorPosition`, `_StartUniqueActorScriptMode` and the like.
+
+## 6. Playing Kaine
+
+Ours: in retail nobody changes over to somebody else in the middle of a map. `src/game/PartnerSwitch.*`, `BuddyTurn.h` and `WayChase.*`.
+
+There are two of her in the game (read). The one who goes along is `CActorKaine`, moved by numbers and motions of the old kind. The other
+is a row of the table of those who can be played, `kaineE` in `player_seed_app.bxon`: an `ActorPlayable` like the player, with lists of
+actions of her own. Her weapon is number 14 with the model `sword150`, which has no skeleton.
+
+**The change.** As soon as she goes along, the files of the second one are loaded. On the button the first one is hidden, the second one
+stands in her place, and `PlayableManager` has her as the player: camera, enemies, scripts' areas and marks ask there and nowhere else.
+What scripts have allowed and forbidden is handed over. Life, guard and magic are those that the save has for her while she goes along
+(the second of three in `CPlayerParam`); the level is that of the player, who also gets the experience for all that either of them beats.
+
+**Who is left** is still an `ActorPlayable`, with hands that a program moves: to an enemy within 12 m, but not more than 15 m from whoever
+is played, else after them, by the nets of the map's ways. Who falls behind by 30 m or does not get on is with them at once. Nothing can
+hurt him yet, and he goes through others. The player's actions also move the camera, blur and shake the picture and stop the clock at a
+blow; all of these look at `BuddyTurn` and leave it when it is not the played one who acts.
+
+**The story** knows only the player. So he is played again, where she stood, when a scene begins, a script or a talk takes the player, a
+door, a mail box or somebody to talk to is used, she goes away, or the map ends.
+
+Not built: her magic, the companion who fights, and Emil.

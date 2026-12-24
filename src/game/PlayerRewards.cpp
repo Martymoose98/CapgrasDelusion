@@ -33,7 +33,7 @@ void ActorPlayable::TakeReward(const CActor& Beaten, bool ByFinisher)
 
     // Retail multiplies both by how many blows have met without a pause (0x1406B40F0, +0x64010 of the player) and by what works on the
     // player for a while. Neither is built, so nothing is added here either.
-    pNumbers->AddExperience(Beaten.GetExperience(), false);
+    CPlayerParam::Get(0).AddExperience(Beaten.GetExperience(), false); // the same but for one who is played instead: PartnerSwitch
 
     if (const float Magic = static_cast<float>(Beaten.GetMagicOfDeath()) * (ByFinisher ? kMagicByFinisher : 1.0f); Magic > 0.0f)
     {

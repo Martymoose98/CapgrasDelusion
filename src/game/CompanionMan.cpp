@@ -61,12 +61,18 @@ void CompanionMan::SetPresent(Who Which, bool Value) noexcept
     }
 }
 
+void CompanionMan::SetKainePlayed(bool Value) noexcept
+{
+    m_bIsKainePlayed = Value;
+    Show();
+}
+
 void CompanionMan::Show(void) noexcept
 {
     if (CActorPartner* const pKaine = Find(Who::Kaine))
     {
-        pKaine->SetActive(m_bIsKainePresent);
-        pKaine->SetShown(m_bIsKainePresent);
+        pKaine->SetActive(m_bIsKainePresent && !m_bIsKainePlayed);
+        pKaine->SetShown(m_bIsKainePresent && !m_bIsKainePlayed);
     }
 }
 

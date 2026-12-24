@@ -6,6 +6,7 @@
 #include "capgras/ByteRange.h"
 #include "capgras/Log.h"
 #include "game/AssetManager.h"
+#include "game/BuddyTurn.h"
 #include "game/CCamera.h"
 #include "libtp/fnd/Hash.h"
 #include "libtp/xon/ResXon.h"
@@ -80,6 +81,11 @@ void camera_shaker::TakeTable(const CameraShakeParamPackage& Table)
 
 bool camera_shaker::ShakeByName(const char* pName, ShakeLayer Layer, const tp::K_MATH::CVector* pPlace)
 {
+    if (snow::BuddyTurn::IsOn())
+    {
+        return false;
+    }
+
     if (!m_bHasTable)
     {
         ReadTable();

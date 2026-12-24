@@ -23,6 +23,9 @@ public:
     static constexpr int32_t kFirstItem = 1000;
     static constexpr int32_t kItemsPerLevel = 100;
 
+    /** @param Only a weapon that whoever carries it always has, whatever the save says; ours, for who is played instead of the player */
+    explicit WeaponMan(std::optional<int32_t> Only = std::nullopt) noexcept : m_Only(Only) {}
+
     static WeaponMan& GetInstance(void);
 
     /** @brief The table of the weapons, which stays for good. */
@@ -50,6 +53,12 @@ public:
 
     /** @brief The weapon that is chosen: Kaine has none but her own. 0x1403BBF60 (read). */
     static int32_t GetChosen(void) noexcept;
+
+    /** @brief The one that these are about: the chosen one, or the only one. */
+    int32_t GetCarried(void) const noexcept { return m_Only.value_or(GetChosen()); }
+
+    /** @brief The number of Kaine's own. */
+    static constexpr int32_t kKaineWeapon = 14;
 
     /** @brief The player takes another weapon; its model is asked for if need be. 0x1403AFAD0 and 0x1403AF9E0 (read). */
     void Choose(int32_t Weapon);
@@ -98,6 +107,7 @@ private:
     void Ask(int32_t Weapon);
     void SetModels(void);
 
+    std::optional<int32_t> m_Only;
     tp::fnd::SharedHandle<tp::res::ResourcePack> m_Files;
     std::array<Slot, kKinds> m_Slots;
 };

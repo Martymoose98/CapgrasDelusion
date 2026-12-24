@@ -201,7 +201,7 @@ private:
 
     /** @brief For HandStep::m_bHunts: what the hands do now. @param Held FightButton bits that it holds towards the enemy instead of striking */
     PlayerInput Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt, float DeltaSeconds);
-    TestChase m_Chase;
+    WayChase m_Chase;
     void ChoosePicture(void) noexcept;
     void UpdateEnvironment(float DeltaSeconds);
     void MoveCamera(float DeltaSeconds);

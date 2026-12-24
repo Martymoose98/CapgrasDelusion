@@ -5,6 +5,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorPlayable.h"
+#include "game/BuddyTurn.h"
 #include "game/BattleStatus.h"
 #include "game/CPlayerParam.h"
 #include "game/CSnowCamera.h"
@@ -118,7 +119,8 @@ Wish ActorPlayable::GetWishOf(FightButton Button) const noexcept
     }
 
     const GameSaveData& Save = GameProgress::GetInstance().GetData();
-    const auto& Slots = Save.m_bIsKaineStory == 1 ? Save.m_KaineMagicSlots : Save.m_MagicSlots;
+    const bool IsKaine = Save.m_bIsKaineStory == 1 || m_PlayerNumber == PlayerSeed::kKaine;
+    const auto& Slots = IsKaine ? Save.m_KaineMagicSlots : Save.m_MagicSlots;
     const size_t Slot = static_cast<size_t>(Button) - static_cast<size_t>(FightButton::Slot1);
 
     return Slot < std::size(Slots) ? GetWishOfMagic(Slots[Slot]) : Wish::None;
@@ -677,9 +679,9 @@ AttackStrength ActorPlayable::GetAttackStrength(void) const
 
 size_t ActorPlayable::GetSwingLevel(void) const noexcept
 {
-    const WeaponStrength* const pStrength = WeaponMan::GetInstance().FindChosenStrength();
+    const WeaponStrength* const pStrength = m_pWeapons->FindChosenStrength();
 
-    return pStrength != nullptr ? WeaponMan::GetInstance().GetSwingLevel(CPlayerParam::Get(0).GetPower(), pStrength->m_Weight) : 0;
+    return pStrength != nullptr ? m_pWeapons->GetSwingLevel(m_pNumbers->GetPower(), pStrength->m_Weight) : 0;
 }
 
 const HitRates* ActorPlayable::GetHitRates(const CActor& Target, const DamageInfo& Hit) const noexcept
@@ -709,6 +711,8 @@ const HitRates* ActorPlayable::GetHitRates(const CActor& Target, const DamageInf
 
 void ActorPlayable::OnOwnHit(CActor& Target, const DamageResult& Result, const DamageInfo& Hit)
 {
+    const BuddyTurn Turn(m_bIsBuddy);
+
     if (!Result.Has(DamageResult_None))
     {
         BattleStatus::GetInstance().Meet(Target, PlayableManager::GetInstance().FindBattleSetting());
