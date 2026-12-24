@@ -71,6 +71,9 @@ public:
     /** @brief A group of states and the one that shall be on, by their names. 0x1407CB240 (read). */
     void SetState(const char* Group, const char* State);
 
+    /** @brief The same for one object: whose voice it has, for example. */
+    void SetSwitch(const char* Group, const char* Value, AkGameObjectId ObjectId);
+
     // The engine for tp::sound::GameObject and CAudioMan. All of it does nothing without sound.
 
     bool IsRunning(void) const noexcept { return m_bIsRunning; }

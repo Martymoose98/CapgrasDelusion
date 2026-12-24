@@ -120,6 +120,7 @@ public:
     SoundWork& GetSoundWork(bool OfState) noexcept { return OfState ? m_StateSounds : m_ActionSounds; }
     RimFlashWork& GetRimFlashWork(bool OfState) noexcept { return OfState ? m_StateFlashes : m_ActionFlashes; }
     ActorSoundSources& GetSoundSources(void) noexcept { return m_SoundSources; }
+    void SetSoundSwitch(const char* Group, const char* Value) override;
 
     /** @brief Where a sound of its actions comes from. 0x1406C6F20 (read); one without a weapon has it at the waist (ours). */
     virtual tp::K_MATH::CVector GetSoundPlace(command::SoundSource Source) const noexcept;

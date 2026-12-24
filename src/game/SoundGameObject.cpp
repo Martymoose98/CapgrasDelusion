@@ -30,6 +30,19 @@ void GameObject::SetValue(const char* Name, float Value, float Seconds)
     }
 }
 
+void GameObject::SetSwitch(const char* Group, const char* Value)
+{
+    TaskSound::GetInstance().SetSwitch(Group, Value, m_Id);
+}
+
+void SwitchList::GiveTo(GameObject& Object) const
+{
+    for (const auto& [Group, Value] : m_Values)
+    {
+        Object.SetSwitch(Group.c_str(), Value.c_str());
+    }
+}
+
 AkPlayingId GameObject::PostEvent(uint32_t EventId, bool KeepsPosition)
 {
     return m_Id != kAkInvalidGameObject ? TaskSound::GetInstance().PostEvent(EventId, m_Id, KeepsPosition) : kAkInvalidPlayingId;

@@ -27,6 +27,17 @@ bool ActorActionModel::IsActionPlaying(const char* Name) const noexcept
     return pList != nullptr && strcmp(pList, Name) == 0;
 }
 
+void ActorActionModel::SetSoundSwitch(const char* Group, const char* Value)
+{
+    if (Group == nullptr || Value == nullptr || *Group == '\0' || *Value == '\0')
+    {
+        return;
+    }
+
+    CActorBodyBase::SetSoundSwitch(Group, Value);
+    m_SoundSources.SetSwitch(Group, Value);
+}
+
 void ActorActionModel::OnActionStart(const char* Name) noexcept
 {
     m_pBlend = nullptr;

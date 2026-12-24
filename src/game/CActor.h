@@ -8,6 +8,7 @@
 #include "game/CAudioMan.h"
 #include "game/CHandleMan.h"
 #include "game/CollisionWorld.h"
+#include "game/SoundGameObject.h"
 #include "libtp/math/KMath.h"
 
 class CActor;
@@ -388,6 +389,9 @@ public:
     /** @brief 148: once a frame, when it is where it will be drawn. The part of 0x1400E4290 (read) that has to do with sound. */
     void UpdateSound(void);
 
+    /** @brief For all sounds that come from it, the present objects and those to come. In 0x1406AC150 and its neighbours (read). */
+    virtual void SetSoundSwitch(const char* Group, const char* Value);
+
     /** @brief 163, 183: about to be removed. */
     virtual void OnRemove(void) {}
 
@@ -488,4 +492,5 @@ private:
 
     // +0x13F0, an ActorSoundObject. Retail's is there from the start, ours from the first sound on.
     std::unique_ptr<tp::sound::GameObject> m_pSound;
+    tp::sound::SwitchList m_SoundSwitches;
 };

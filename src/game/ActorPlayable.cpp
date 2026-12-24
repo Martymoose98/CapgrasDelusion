@@ -394,10 +394,42 @@ float ActorPlayable::GetWeaponEffectSize(void) const noexcept
 
 uint8_t ActorPlayable::GetWeaponInHand(void) const noexcept { return m_bHasWeaponInHand ? static_cast<uint8_t>(GetWeaponKind() + 1) : 0; }
 
+/** @brief How the weapon in the hand sounds. The first part of 0x1406C2AC0, with 0x1406AC370 (read). */
+void ActorPlayable::SetWeaponSounds(void)
+{
+    const WeaponSpec* const pSpec = m_pWeapons->FindSpec(m_KnownWeapon);
+
+    if (m_pCommon == nullptr || pSpec == nullptr)
+    {
+        return;
+    }
+
+    const auto Kind = static_cast<size_t>(pSpec->m_Kind);
+    const size_t Speed = GetSwingLevel();
+    const int32_t Level = std::clamp<int32_t>(WeaponMan::GetLevel(m_KnownWeapon), 0, static_cast<int32_t>(WeaponSpec::kLevels) - 1);
+    const size_t Size = pSpec->m_Sizes[Level];
+
+    if (Kind < std::size(m_pCommon->m_WeaponKinds))
+    {
+        SetSoundSwitch(m_pCommon->m_WeaponKindSwitch.Get(), m_pCommon->m_WeaponKinds[Kind].Get());
+    }
+
+    if (Speed < std::size(m_pCommon->m_WeaponSpeeds))
+    {
+        SetSoundSwitch(m_pCommon->m_WeaponSpeedSwitch.Get(), m_pCommon->m_WeaponSpeeds[Speed].Get());
+    }
+
+    if (Size < std::size(m_pCommon->m_WeaponSizes))
+    {
+        SetSoundSwitch(m_pCommon->m_WeaponSizeSwitch.Get(), m_pCommon->m_WeaponSizes[Size].Get());
+    }
+}
+
 void ActorPlayable::OnWeaponChange(void)
 {
     m_KnownWeapon = m_pWeapons->GetCarried();
     m_pNumbers->SetWeapon(m_pWeapons->FindSpec(m_pWeapons->GetCarried()));
+    SetWeaponSounds();
 
     static constexpr const char* kSheathes[] = { "right_sheathe_sws", "right_sheathe_swl", "right_sheathe_spr" };
     static constexpr const char* kBone = "RightSheathe";

@@ -204,6 +204,36 @@ std::array<const PlayerParts*, 2> PlayableManager::FindParts(const PlayerSeed& S
     return { pOfClothes, Find(pSetup->m_Parts.Get()) };
 }
 
+const char* PlayableManager::FindSoundOfClothes(const PlayerSeed& Seed, uint32_t Clothes) const noexcept
+{
+    capgras::ByteRange Bytes(nullptr, 0);
+    const auto* const pPackage = FindPayload<PlayerSpecPackage>(kSpecFile, Bytes);
+    const PlayerSetup* const pSetup =
+        pPackage != nullptr ? FindRow(pPackage->m_Setups.Get(), pPackage->m_SetupCount, Seed.m_Setup.Get(), Bytes) : nullptr;
+
+    if (pSetup == nullptr)
+    {
+        return nullptr;
+    }
+
+    const PlayerClothes* const pFirst = pSetup->m_ClothesSounds.Get();
+    const char* const pModel = GetModelName(Seed, Clothes);
+
+    if (pModel != nullptr && Bytes.ContainsArray(pFirst, pSetup->m_ClothesSoundCount))
+    {
+        const std::span<const PlayerClothes> Rows(pFirst, pSetup->m_ClothesSoundCount);
+        const auto GetHash = [](const PlayerClothes& Next) { return Next.m_Model.m_Hash; };
+        const auto Found = std::ranges::find(Rows, tp::fnd::HashText(pModel), GetHash);
+
+        if (Found != Rows.end())
+        {
+            return Found->m_Row.Get();
+        }
+    }
+
+    return pSetup->m_ClothesSound.Get();
+}
+
 bool PlayableManager::Packs::IsLoading(void) const noexcept
 {
     const auto IsStillLoading = [](const auto& Pack) { return Pack && Pack->IsLoading(); };
@@ -341,6 +371,8 @@ std::unique_ptr<ActorPlayable> PlayableManager::MakeActor(const Packs& Files, We
 
     const auto [pOfClothes, pCommon] = FindParts(*pSeed, Files.m_Clothes);
     Made->SetParts(pOfClothes, pCommon);
+    Made->SetSoundSwitch("costume", FindSoundOfClothes(*pSeed, Files.m_Clothes)); // the two groups: 0x141300330
+    Made->SetSoundSwitch("chr", pSeed->m_Voice.Get());
     Made->SetSeed(*pSeed);
     Made->SetDashesByItself(m_bDashesByItself);
 

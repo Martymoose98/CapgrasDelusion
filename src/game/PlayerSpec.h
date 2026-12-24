@@ -5,6 +5,7 @@
 
 #include "game/HitStop.h"
 #include "game/TargetSpec.h"
+#include "game/WeaponSpec.h"
 #include "libtp/fnd/RelPtr.h"
 #include "libtp/xon/Bxon.h"
 
@@ -248,10 +249,14 @@ struct PlayerSetup
     uint32_t m_Unknown24[3];
     uint32_t m_PartsOfClothesCount; // +0x30, and their PlayerParts, which go first
     tp::fnd::RelPtr<PlayerClothes> m_PartsOfClothes;
-    uint8_t m_Unknown38[152];
+    uint8_t m_Unknown38[16];
+    tp::fnd::RelPtr<char> m_ClothesSound; // +0x48, "kaine_def": the switch "costume" of the sound engine, but for the clothes in the list
+    uint32_t m_ClothesSoundCount;
+    tp::fnd::RelPtr<PlayerClothes> m_ClothesSounds;
+    uint8_t m_Unknown54[124];
 };
 
-static_assert(sizeof(PlayerSetup) == 208);
+static_assert(offsetof(PlayerSetup, m_ClothesSound) == 0x48 && sizeof(PlayerSetup) == 208);
 
 /** @brief What a kind of weapon changes about a hit on a kind of enemy. The names are ours, by who asks for them. */
 struct HitRates
@@ -288,7 +293,17 @@ struct PlayerCommonSpec
         HitRates m_NextGrade[kWeaponKinds];
     };
 
-    uint8_t m_Unknown000[0x4C];
+    static constexpr size_t kPlayerWeaponKinds = 3;
+    static constexpr size_t kWeaponSizes = 3;
+
+    // For the sound engine: three groups, and what the weapon in the hand is in each of them. 0x1406AC370 (read).
+    tp::fnd::RelPtr<char> m_WeaponKindSwitch;  // "weapon_kind"
+    tp::fnd::RelPtr<char> m_WeaponSpeedSwitch; // "weapon_speed"
+    tp::fnd::RelPtr<char> m_WeaponSizeSwitch;  // "weapon_size"
+    tp::fnd::RelPtr<char> m_WeaponKinds[kPlayerWeaponKinds];
+    tp::fnd::RelPtr<char> m_WeaponSpeeds[WeaponSwingPackage::kLevels];
+    tp::fnd::RelPtr<char> m_WeaponSizes[kWeaponSizes];
+
     float m_LongPress;     // +0x4C, frames after which a button counts as held
     float m_LongPressView; // +0x50, the same of the button for the view
     uint8_t m_Unknown054[12];

@@ -75,10 +75,24 @@ SoundHandle ActorSoundSources::Play(const ActorActionModel& Actor, SoundSource S
     if (!m_Objects[Index])
     {
         m_Objects[Index] = std::make_unique<tp::sound::GameObject>("ActionSoundObject");
+        m_Switches.GiveTo(*m_Objects[Index]);
         m_Objects[Index]->SetPosition(Actor.GetSoundPlace(static_cast<SoundSource>(Index)));
     }
 
     return CAudioMan::GetInstance().PlaySe(Name, *m_Objects[Index]);
+}
+
+void ActorSoundSources::SetSwitch(const char* Group, const char* Value)
+{
+    m_Switches.Set(Group, Value);
+
+    for (const auto& Object : m_Objects)
+    {
+        if (Object)
+        {
+            Object->SetSwitch(Group, Value);
+        }
+    }
 }
 
 void ActorSoundSources::Update(const ActorActionModel& Actor)

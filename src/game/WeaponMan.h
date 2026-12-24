@@ -45,6 +45,9 @@ public:
     static int32_t GetWeaponOfItem(int32_t Item) noexcept;
     static int32_t GetLevelOfItem(int32_t Item) noexcept;
 
+    /** @brief How often the smith has made it better, 0 also for one that nobody has. 0x140407590 (read). */
+    static int32_t GetLevel(int32_t Weapon) noexcept;
+
     /**
      * @brief Any thing that can be had, also a weapon at one of its levels, whose record is made of its spec. 0x1403B5C20 and 0x1403B6C22
      * (read).

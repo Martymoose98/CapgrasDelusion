@@ -640,10 +640,26 @@ SoundHandle CActor::PlaySe(const char* Name, float Volume, float Seconds)
     if (!m_pSound)
     {
         m_pSound = std::make_unique<tp::sound::GameObject>("ActorSoundObject");
+        m_SoundSwitches.GiveTo(*m_pSound);
         UpdateSound();
     }
 
     return CAudioMan::GetInstance().PlaySe(Name, *m_pSound, Volume, Seconds);
+}
+
+void CActor::SetSoundSwitch(const char* Group, const char* Value)
+{
+    if (Group == nullptr || Value == nullptr || *Group == '\0' || *Value == '\0')
+    {
+        return;
+    }
+
+    m_SoundSwitches.Set(Group, Value);
+
+    if (m_pSound)
+    {
+        m_pSound->SetSwitch(Group, Value);
+    }
 }
 
 void CActor::UpdateSound(void)

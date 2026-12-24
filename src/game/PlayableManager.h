@@ -35,7 +35,7 @@ struct PlayerSeed
     uint32_t m_Unknown08[2];                  // 0
     tp::fnd::RelPtr<char> m_Models[kClothes]; // +0x10, "nier014"; empty: the first
     tp::fnd::RelPtr<char> m_Book;             // +0x24, the model of the book that flies along
-    tp::fnd::RelPtr<char> m_Actions_maybe;    // +0x28, "nier011"
+    tp::fnd::RelPtr<char> m_Voice;            // +0x28, "nier011" or "kaine": the switch "chr" of the sound engine
     tp::fnd::RelPtr<char> m_Setup;            // +0x2C, its PlayerSetup in player_spec_app.bxon: "PlayerBoy"
     uint8_t m_Number;                         // +0x30, 0 to 4: the order in which the actions list the five
     uint8_t m_Filler[3];
@@ -127,6 +127,9 @@ public:
 
     /** @brief The places on a player for weapons and more, those of its clothes first; null for none. Part of 0x1406CCE20 (read). */
     std::array<const PlayerParts*, 2> FindParts(const PlayerSeed& Seed, uint32_t Clothes) const noexcept;
+
+    /** @brief What the sound engine calls the clothes, or null. Part of 0x1406CCE20 (read). */
+    const char* FindSoundOfClothes(const PlayerSeed& Seed, uint32_t Clothes) const noexcept;
 
     /** @brief What is the same for all players, and when there is a fight; null without the files. 0x14063D160 (read). */
     const PlayerCommonSpec* FindCommonSpec(void) const noexcept;

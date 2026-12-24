@@ -100,7 +100,8 @@ struct WeaponSpec
     WeaponUpgrade m_Upgrades[kLevels - 1]; // +0xB4
     int32_t m_IsNotCounted;        // +0x168, 1 for Kaine's and the four that were an addition: 0x1403B6530 (read)
     WeaponKind m_Kind;             // +0x16C
-    uint8_t m_Unknown16D[7];       //
+    uint8_t m_Sizes[kLevels];      // +0x16D, how thick it sounds at each level: 0x140408B40 (read)
+    uint8_t m_Unknown171[3];       //
 
     /** @brief One that nobody has has the first level (-1); null past the last one. */
     const WeaponStrength* GetStrength(int32_t Level) const noexcept

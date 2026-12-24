@@ -75,6 +75,16 @@ const snow::WeaponStrength* WeaponMan::FindChosenStrength(void) const noexcept
     return pSpec->GetStrength(GameProgress::GetInstance().GetData().m_WeaponLevels[pSpec->m_Number]);
 }
 
+int32_t WeaponMan::GetLevel(int32_t Weapon) noexcept
+{
+    if (Weapon < 0 || static_cast<size_t>(Weapon) >= GameSaveData::kWeaponCount)
+    {
+        return 0;
+    }
+
+    return std::max<int32_t>(GameProgress::GetInstance().GetData().m_WeaponLevels[Weapon], 0);
+}
+
 size_t WeaponMan::GetSwingLevel(int32_t Power, int32_t Weight) const noexcept
 {
     const auto* const pFile =

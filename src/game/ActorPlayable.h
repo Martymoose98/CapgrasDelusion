@@ -463,6 +463,7 @@ protected:
     void AdjustPose(float Seconds) override;
 
 private:
+    void SetWeaponSounds(void);
     using ButtonStates = std::array<WishButton, static_cast<size_t>(FightButton::Count)>;
 
     /** @brief What a button stands for: 0x1406BA9C0 (read). */

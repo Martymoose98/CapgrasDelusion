@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
+#include <string>
 
 #include "libtp/math/KMath.h"
 #include "wwise/AkTypes.h"
@@ -31,6 +33,9 @@ public:
     /** @brief A value that only its sounds follow, "yoroi" for example: what somebody wears. 0x1407CB0F0 (read). */
     void SetValue(const char* Name, float Value, float Seconds);
 
+    /** @brief Which of a group's sounds it has: "chr" and "kaine", for example, for the voice. 0x1407CB270 (read). */
+    void SetSwitch(const char* Group, const char* Value);
+
     /**
      * @brief The number of what has begun; 0 for nothing. 0x1407CA070 (read).
      * @param KeepsPosition whether TaskSound::GetSourcePosition shall know it
@@ -41,6 +46,17 @@ public:
 
 private:
     AkGameObjectId m_Id; // +0x08; kAkInvalidGameObject without sound
+};
+
+/** @brief The switches of somebody whose objects are made one after the other, so that each new one gets them, too. Ours. */
+class SwitchList
+{
+public:
+    void Set(const char* Group, const char* Value) { m_Values[Group] = Value; }
+    void GiveTo(GameObject& Object) const;
+
+private:
+    std::map<std::string, std::string> m_Values;
 };
 
 } // namespace tp::sound

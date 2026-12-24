@@ -53,8 +53,9 @@ private:
     void Load(void);
     bool Prepare(void);
     bool CanLeave(const ActorPlayable& Who) const noexcept;
-    void TakeKaine(bool InHisPlace);
+    void TakeKaine(void);
     void TakePlayer(bool InHerPlace);
+    bool AreTogether(const CActor& One, const CActor& Other) const noexcept;
     void GiveLevel(void) const noexcept;
 
     /** @brief What the hands of who goes along do: to an enemy near by, or after whoever is played. */

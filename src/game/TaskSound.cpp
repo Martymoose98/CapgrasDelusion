@@ -310,3 +310,11 @@ void TaskSound::SetState(const char* Group, const char* State)
         m_Engine.SetState(AkGetIdFromString(Group), AkGetIdFromString(State));
     }
 }
+
+void TaskSound::SetSwitch(const char* Group, const char* Value, AkGameObjectId ObjectId)
+{
+    if (m_bIsRunning && ObjectId != kAkInvalidGameObject)
+    {
+        m_Engine.SetSwitch(AkGetIdFromString(Group), AkGetIdFromString(Value), ObjectId);
+    }
+}

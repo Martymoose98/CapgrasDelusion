@@ -15,6 +15,7 @@
 #include "game/CScriptMan.h"
 #include "game/CSnowCamera.h"
 #include "game/CTalkWindow.h"
+#include "game/CollisionWorld.h"
 #include "game/CompanionMan.h"
 #include "game/ScriptPathScenes.h"
 
@@ -123,8 +124,10 @@ void PartnerSwitch::Update(float Seconds)
     {
         if (IsStoryBusy() || !IsWithPlayer || pPlayed->IsLedByScript() || pPlayed->IsStatusReserved())
         {
-            Return();
+            // Who stands near by is not moved: only the camera goes over.
+            TakePlayer(!IsWithPlayer || !m_Other->IsAlive() || m_Other->IsInAir() || !AreTogether(*pPlayed, *m_Other));
             m_bGoesBack = IsWithPlayer;
+            m_QuietSeconds = 0.0f;
         }
         else if (WasAsked && CanLeave(*pPlayed))
         {
@@ -153,13 +156,9 @@ void PartnerSwitch::Update(float Seconds)
     const bool IsFree = Prepare() && IsKaineFree && CanLeave(*pPlayed) && !IsStoryBusy() && CScriptMan::GetInstance().GetPause() == 0;
     m_QuietSeconds = IsFree ? m_QuietSeconds + Seconds : 0.0f;
 
-    if (IsFree && WasAsked)
+    if ((IsFree && WasAsked) || (m_bGoesBack && m_QuietSeconds > kQuiet))
     {
-        TakeKaine(false);
-    }
-    else if (m_bGoesBack && m_QuietSeconds > kQuiet)
-    {
-        TakeKaine(true);
+        TakeKaine();
     }
 }
 
@@ -173,16 +172,30 @@ static void PutAt(ActorPlayable& Who, const CMatrix& Place)
     Who.GetWeapons().RequestReset(true);
 }
 
-void PartnerSwitch::TakeKaine(bool InHisPlace)
+/** @brief Near enough for a talk that begins with the one to go on with the other, and nothing between them. */
+bool PartnerSwitch::AreTogether(const CActor& One, const CActor& Other) const noexcept
+{
+    static constexpr float kNear = 8.0f; // metres
+    static constexpr float kHigher = 2.0f;
+    const CVector Way = Other.GetPosition() - One.GetPosition();
+
+    return std::hypot(Way.m_X, Way.m_Z) < kNear && std::fabs(Way.m_Y) < kHigher &&
+           !CollisionWorld::GetInstance().CheckLine(One.GetWaist(), Other.GetWaist(), One.GetWallGroups()).m_bHit;
+}
+
+void PartnerSwitch::TakeKaine(void)
 {
     PlayableManager& Players = PlayableManager::GetInstance();
     const CMatrix Hers = CompanionMan::GetInstance().Find(CompanionMan::Who::Kaine)->GetMatrix();
     const CMatrix His = Players.GetPlayer()->GetMatrix();
 
-    GiveLevel();
-    PutAt(*m_Other, InHisPlace ? His : Hers);
+    // After a scene she may be left behind somewhere: then they change places, and what the player sees goes on where it was.
+    const bool StaysThere = AreTogether(*Players.GetPlayer(), *CompanionMan::GetInstance().Find(CompanionMan::Who::Kaine));
 
-    if (InHisPlace)
+    GiveLevel();
+    PutAt(*m_Other, StaysThere ? Hers : His);
+
+    if (!StaysThere)
     {
         PutAt(*Players.GetPlayer(), Hers);
     }

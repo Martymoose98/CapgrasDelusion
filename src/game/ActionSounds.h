@@ -9,6 +9,7 @@
 
 #include "game/ActionEffects.h"
 #include "game/CAudioMan.h"
+#include "game/SoundGameObject.h"
 
 namespace snow
 {
@@ -127,6 +128,9 @@ public:
     /** @brief 0x1400DE970 (read). Nothing without a name. */
     SoundHandle Play(const ActorActionModel& Actor, command::SoundSource Source, const char* Name);
 
+    /** @brief For those that are there, and for those that come. */
+    void SetSwitch(const char* Group, const char* Value);
+
     /** @brief At the end of a frame: they go with the actor. A part of 0x1406C6F20 (read). */
     void Update(const ActorActionModel& Actor);
 
@@ -134,6 +138,7 @@ private:
     static constexpr size_t kSourceCount = 4;
 
     std::array<std::unique_ptr<tp::sound::GameObject>, kSourceCount> m_Objects;
+    tp::sound::SwitchList m_Switches;
 };
 
 /** @brief Puts the commands for sounds into the table by type. */
