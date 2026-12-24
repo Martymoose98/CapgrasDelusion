@@ -68,6 +68,9 @@ public:
     /** @brief A level that stays, counted from 0, or below 0 that of the player. 0x140702C30 with 341, 0x140170A10 (read). */
     void SetFixedLevel(int32_t Level) noexcept;
 
+    /** @brief What the gauge shows, and what scripts wait for. */
+    float GetLifeShare(void) const noexcept override;
+
     /** @brief 70: 0x14013C7D0 (read). */
     uint32_t GetTargets(void) const noexcept override { return m_FightMode == FightMode::WithPlayer ? Kind_Enemy : Kind_Player; }
 

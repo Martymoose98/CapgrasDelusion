@@ -83,6 +83,9 @@ public:
     /** @brief One who goes along with the player: CompanionMan::Who. */
     CActorPartner* FindPartner(int32_t Number) const noexcept;
 
+    /** @brief What the two who go along carry as such a number: 0x1401426C0 and 0x14017C000 (read). Only she is built. */
+    static constexpr int32_t kIdOfKaine = 1022;
+
     /** @brief The number by which the script speaks of somebody, or kNone, also for who has died. +0x13E0 of the actor. */
     int32_t GetId(const CActor& Actor) const noexcept;
 

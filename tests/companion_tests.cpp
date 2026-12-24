@@ -885,7 +885,7 @@ static void TestFightMode(void)
     Kaine.SetMayUseMagic(false);
     CHECK(Kaine.IsInFirstPart());
     Numbers.SetLife(900);
-    CHECK(!Kaine.IsInFirstPart());
+    CHECK(!Kaine.IsInFirstPart() && IsNear(Kaine.GetLifeShare(), 0.9f, 0.0001f));
 
     Kaine.StartBlows(0, 99);
     CHECK(Kaine.GetState() == State::Strike && Kaine.GetBlow() == 0);

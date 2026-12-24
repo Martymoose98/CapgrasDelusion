@@ -679,11 +679,19 @@ CActor* ScriptActors::Find(int32_t Id, size_t Index) const noexcept
         }
     }
 
-    return nullptr;
+    // Who goes along with the player was not put there by a script, but has a number as well.
+    CActor* const pKaine = Id == kIdOfKaine && Index == 0 ? CompanionMan::GetInstance().Find(CompanionMan::Who::Kaine) : nullptr;
+
+    return pKaine != nullptr && pKaine->IsActive() ? pKaine : nullptr;
 }
 
 int32_t ScriptActors::GetId(const CActor& Actor) const noexcept
 {
+    if (&Actor == CompanionMan::GetInstance().Find(CompanionMan::Who::Kaine))
+    {
+        return kIdOfKaine;
+    }
+
     const auto Found = std::find_if(m_Placed.begin(), m_Placed.end(),
                                     [&Actor](const Placed& Somebody) { return CActor::Find(Somebody.m_Actor) == &Actor; });
 

@@ -107,14 +107,20 @@ void CActorPartner::SetFixedLevel(int32_t Level) noexcept
     CPlayerParam::Get(kSecondOfThree).SetLevel(Level >= 0 ? Level : CPlayerParam::Get(0).GetLevel(), true, true);
 }
 
+float CActorPartner::GetLifeShare(void) const noexcept
+{
+    const Param::ParameterSetAccessor* const pNumbers = GetParameters();
+
+    return pNumbers != nullptr && pNumbers->GetMaxLife() > 0
+               ? static_cast<float>(pNumbers->GetLife()) / static_cast<float>(pNumbers->GetMaxLife())
+               : 1.0f;
+}
+
 bool CActorPartner::IsInFirstPart(void) const noexcept
 {
     static constexpr float kAlmostAll = 0.9f;
 
-    const Param::ParameterSetAccessor* const pNumbers = GetParameters();
-
-    return m_FightMode == FightMode::Own && !m_bMayUseMagic && pNumbers != nullptr &&
-           static_cast<float>(pNumbers->GetLife()) > static_cast<float>(pNumbers->GetMaxLife()) * kAlmostAll;
+    return m_FightMode == FightMode::Own && !m_bMayUseMagic && GetLifeShare() > kAlmostAll;
 }
 
 CActor* CActorPartner::FindOpponent(void) const noexcept
@@ -447,7 +453,6 @@ float CActorPartner::GetEvadeChance(const DamageInfo& Hit) noexcept
     static constexpr int32_t kLastOfMagic = 7;
     static constexpr int32_t kLeastMagicHits = 4;
 
-    const Param::ParameterSetAccessor& Numbers = *GetParameters();
     float Chance = IsInFirstPart() ? kInFirstPart : kUsual;
 
     if (Hit.m_Number >= kFirstOfMagic && Hit.m_Number <= kLastOfMagic)
@@ -461,9 +466,7 @@ float CActorPartner::GetEvadeChance(const DamageInfo& Hit) noexcept
         m_MagicHits = 0;
     }
 
-    const bool IsLate = static_cast<float>(Numbers.GetLife()) <= static_cast<float>(Numbers.GetMaxLife()) * kLate;
-
-    return IsLate && !m_bMayUseMagic && !std::exchange(m_bHasEvadedLate, true) ? kPercent : Chance;
+    return GetLifeShare() <= kLate && !m_bMayUseMagic && !std::exchange(m_bHasEvadedLate, true) ? kPercent : Chance;
 }
 
 /** @brief 0x140134540 (read in parts): nothing in the way, and a floor there. */
@@ -571,12 +574,11 @@ void CActorPartner::Reel(const DamageInfo& Hit)
     static constexpr float kLeastWay = 0.35f * 0.3f;
     static constexpr float kMostWay = 0.6f * 0.3f;
 
-    const Param::ParameterSetAccessor& Numbers = *GetParameters();
     const CVector Push = Hit.GetPush(*this);
     const bool IsFromAhead = tp::K_MATH::DotProduct(Push, GetMatrix().GetColumn(tp::K_MATH::kForwardColumn)) < 0.0f;
     const bool IsToLeft = tp::K_MATH::DotProduct(Push, GetMatrix().GetColumn(tp::K_MATH::kLeftColumn)) > 0.0f;
 
-    if (!m_bMayUseMagic && static_cast<float>(Numbers.GetLife()) <= static_cast<float>(Numbers.GetMaxLife()) * kEnd)
+    if (!m_bMayUseMagic && GetLifeShare() <= kEnd)
     {
         Play(IsFromAhead ? Move::FallFromAhead : Move::FallFromBehind, false, kBlend);
         Change(State::Thrown);
