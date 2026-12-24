@@ -1,6 +1,7 @@
 #include "libtp/fwk/Win32Application.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "libtp/hid/Keyboard.h"
@@ -57,6 +58,8 @@ int32_t Application::Run(const LaunchParams& Params)
             m_bCloseDone = true;
         }
 
+        ChangeWindow();
+
         MSG Message = {};
 
         while (PeekMessageW(&Message, nullptr, 0, 0, PM_REMOVE))
@@ -77,6 +80,7 @@ int32_t Application::Run(const LaunchParams& Params)
     }
 
     m_GameThread.Join();
+    s_pRunning = nullptr;
     OnFinalize();
 
     return 0;
@@ -141,6 +145,7 @@ bool Application::CreateMainWindow(void)
         return false;
     }
 
+    s_pRunning = this;
     SetWindowLongPtrW(m_hWindow, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
     ShowWindow(m_hWindow, m_Params.m_ShowCommand);
 
@@ -152,6 +157,69 @@ bool Application::CreateMainWindow(void)
     m_bRunning = true;
 
     return true;
+}
+
+void Application::RequestWindow(const WindowRequest& Request)
+{
+    const std::lock_guard<std::mutex> Guard(m_RequestLock);
+    m_WindowRequest = Request;
+}
+
+/**
+ * @brief The window stays on its monitor, in the middle; it never comes to the front by this, and a hidden one stays hidden.
+ *
+ * DELIBERATE DEVIATION: for the whole screen retail changes the mode of the monitor through DXGI (0x1407D40F0, read). Ours only lays a
+ * window without a frame over it, and Windows makes the picture as large as that, so a monitor can never be left in a mode it cannot show.
+ */
+void Application::ChangeWindow(void)
+{
+    std::optional<WindowRequest> Request;
+
+    {
+        const std::lock_guard<std::mutex> Guard(m_RequestLock);
+        Request = std::exchange(m_WindowRequest, std::nullopt);
+    }
+
+    if (!Request || m_bCloseDone)
+    {
+        return;
+    }
+
+    MONITORINFO Monitor = {};
+    Monitor.cbSize = sizeof(Monitor);
+
+    if (!GetMonitorInfoW(MonitorFromWindow(m_hWindow, MONITOR_DEFAULTTONEAREST), &Monitor))
+    {
+        return;
+    }
+
+    const bool IsFramed = Request->m_Kind == WindowRequest::Kind::Framed;
+    const RECT& Area = IsFramed ? Monitor.rcWork : Monitor.rcMonitor;
+    const int32_t AreaWidth = Area.right - Area.left;
+    const int32_t AreaHeight = Area.bottom - Area.top;
+    const LONG_PTR Shown = GetWindowLongPtrW(m_hWindow, GWL_STYLE) & WS_VISIBLE;
+    const DWORD Style = IsFramed ? kWindowStyle : WS_POPUP;
+    m_ClientWidth = Request->m_Width;
+    m_ClientHeight = Request->m_Height;
+
+    if (Request->m_Kind == WindowRequest::Kind::WholeScreen)
+    {
+        const int32_t Units = std::min(AreaWidth / kAspectWidth, AreaHeight / kAspectHeight);
+        m_ClientWidth = Units * kAspectWidth;
+        m_ClientHeight = Units * kAspectHeight;
+    }
+
+    RECT Frame = { 0, 0, m_ClientWidth, m_ClientHeight };
+    AdjustWindowRect(&Frame, Style, FALSE);
+
+    const int32_t Width = Frame.right - Frame.left;
+    const int32_t Height = Frame.bottom - Frame.top;
+    const int32_t Left = Area.left + (AreaWidth - Width) / 2;
+    const int32_t Top = std::max(Area.top + (AreaHeight - Height) / 2, Area.top); // the title bar has to be within reach
+
+    SetWindowLongPtrW(m_hWindow, GWL_STYLE, static_cast<LONG_PTR>(Style) | Shown);
+    SetWindowPos(m_hWindow, nullptr, Left, Top, Width, Height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    capgras::Log("the window has %d x %d now, %s", m_ClientWidth, m_ClientHeight, IsFramed ? "with a frame" : "without a frame");
 }
 
 /**

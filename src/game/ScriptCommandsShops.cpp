@@ -1,5 +1,8 @@
 #include "capgras/Log.h"
+#include "game/CActorHumanNpc.h"
 #include "game/GameMenus.h"
+#include "game/MapSigns.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptCommands.h"
 #include "game/ShopRegister.h"
 
@@ -25,6 +28,19 @@ static void SetShopTitle(ScriptCall& Call)
 static void AddShopItem(ScriptCall& Call)
 {
     ShopRegister::GetInstance().AddItem(Call.GetInt(0), Call.GetInt(1), Call.GetFloat(2));
+}
+
+/** @brief (person, whether they sell anything, what): only the maps ask for it. 0x140701B60 (read). */
+static void SetShopNpc(ScriptCall& Call)
+{
+    CActorHumanNpc* const pPerson = ScriptActors::GetInstance().FindPerson(Call.GetInt(0));
+    const int32_t Kind = Call.GetInt(2);
+    const bool HasShop = Call.GetInt(1) != 0 && Kind >= 0 && Kind < static_cast<int32_t>(map_signs::kShops);
+
+    if (pPerson != nullptr)
+    {
+        pPerson->SetShop(HasShop ? std::optional(static_cast<map_signs::Shop>(Kind)) : std::nullopt);
+    }
 }
 
 /** @brief 0x14070AA10 (read), which waits until the menu is closed. */
@@ -53,6 +69,7 @@ static bool StartShop(ScriptCall& Call)
 static constexpr ScriptCommand kCommands[] = {
     { "_AddShopItem", &AddShopItem },
     { "_SetShopInfo", &SetShopInfo },
+    { "_SetShopNpc", &SetShopNpc },
     { "_SetShopTitle", &SetShopTitle },
     { "_StartShop", &StartShop },
 };

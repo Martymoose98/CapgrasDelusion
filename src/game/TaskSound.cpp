@@ -257,6 +257,14 @@ void TaskSound::PlaySe(uint32_t Number)
     }
 }
 
+void TaskSound::PlaySe(const char* Name)
+{
+    if (m_bIsRunning)
+    {
+        m_Engine.PostEvent(AkGetIdFromString(Name), kEffectObject);
+    }
+}
+
 void TaskSound::PlayBgm(uint32_t Number)
 {
     SetValue(kMusicFader, 1.0f, 0.0f);

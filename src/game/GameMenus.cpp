@@ -1,21 +1,29 @@
 #include "game/GameMenus.h"
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include "capgras/Log.h"
 #include "game/CSaveDataMan.h"
 #include "game/CScriptMan.h"
+#include "game/CTalkWindow.h"
+#include "game/FlagPoints.h"
 #include "game/GameProgress.h"
 #include "game/GameOverScreen.h"
 #include "game/GameSaveDataManager.h"
 #include "game/NameInputScreen.h"
 #include "game/OptionScreen.h"
+#include "game/QuestMapScreen.h"
+#include "game/QuestTable.h"
 #include "game/SaveMenuScreen.h"
+#include "game/ScriptCallbacks.h"
 #include "game/ShopScreen.h"
 #include "game/SystemHomeScreen.h"
 #include "game/SystemSettings.h"
 #include "game/SystemShortScreen.h"
 #include "game/TitleScreen.h"
+#include "game/TravelScreen.h"
 #include "game/UIManager.h"
 #include "game/WeaponMan.h"
 #include "game/WhiteBookScreen.h"
@@ -190,7 +198,7 @@ bool GameMenus::IsPlayersMenuOpen(void) const
 
     return Menus.IsOpen(Menu::Home) || Menus.IsOpen(Menu::Quick) || Menus.IsOpen(Menu::LargeMap) || Menus.IsOpen(Menu::Options) ||
            Menus.IsOpen(Menu::Shop) || Menus.IsOpen(Menu::Book) || Menus.IsOpen(Menu::QuickMagic) ||
-           Menus.IsOpen(Menu::Tutorials) ||
+           Menus.IsOpen(Menu::Tutorials) || Menus.IsOpen(Menu::Travel) || Menus.IsOpen(Menu::DebolMap) ||
            (Menus.IsOpen(Menu::Records) && FindScreen<RecordScreen>(Menu::Records)->IsForPlayer());
 }
 
@@ -327,6 +335,7 @@ void GameMenus::UpdateHome(const MenuInput& Input, bool IsWindowActive, float De
 
     UpdateLoad();
     UpdateBook();
+    UpdateTravel();
 
     if (Menus.IsOpen(Menu::Options))
     {
@@ -418,19 +427,111 @@ bool GameMenus::HidesGauges(void) const
 {
     const WhiteBookScreen* const pBook = FindScreen<WhiteBookScreen>(Menu::Book);
 
-    return (pBook != nullptr && pBook->IsDown()) || IsRecordOpen();
+    return (pBook != nullptr && pBook->IsDown()) || IsRecordOpen() || IsShopOpen();
 }
 
 void GameMenus::UpdateBook(void)
 {
     UIManager& Menus = UIManager::GetInstance();
 
-    for (const Menu Number : { Menu::Book, Menu::QuickMagic, Menu::Tutorials })
+    // The last three hold the game, and with it the script that waits for them, so it cannot close them itself.
+    for (const Menu Number : { Menu::Book, Menu::QuickMagic, Menu::Tutorials, Menu::BookLost, Menu::BookBack, Menu::SaveLost })
     {
         if (Menus.IsOpen(Number) && Menus.IsDone(Number))
         {
             Menus.Close(Number);
         }
+    }
+}
+
+/** @brief The script of the map does the rest: it lets the player go there, or lets them go. */
+static void AnswerTravel(int32_t Wanted, int32_t Here)
+{
+    ScriptValues Arguments;
+    Arguments.Add(Wanted);
+    Arguments.Add(Here);
+    capgras::Log("the player is at place %d and wants to go to %d", Here, Wanted);
+    ScriptCallbacks::GetInstance().Request("SelectWarpPoint", &Arguments);
+}
+
+bool GameMenus::OpenTravel(int32_t Here)
+{
+    static constexpr int32_t kNowhere = -1;
+    static constexpr int32_t kWhereTo = 1400100;
+    static constexpr int32_t kStay = 1400000;
+
+    const FlagPoint* const pHere = FlagPoints::GetInstance().Find(Here);
+    const std::vector<const FlagPoint*> Others = FlagPoints::GetInstance().FindOthers(Here);
+
+    if (pHere == nullptr || Others.empty() || IsTravelOpen())
+    {
+        return false;
+    }
+
+    m_TravelsFrom = Here;
+
+    if (TravelScreen* const pTravel = pHere->m_Kind <= TravelScreen::kWells ? FindScreen<TravelScreen>(Menu::Travel) : nullptr)
+    {
+        std::vector<TravelScreen::Place> Places;
+        std::ranges::transform(Others, std::back_inserter(Places),
+                               [](const FlagPoint* pOther) { return TravelScreen::Place{ pOther->m_Number, pOther->m_NameText }; });
+        pTravel->SetPlaces(pHere->m_Kind, { pHere->m_Number, pHere->m_NameText }, std::move(Places));
+        UIManager::GetInstance().Open(Menu::Travel);
+
+        return true;
+    }
+
+    CTalkWindow& Window = CTalkWindow::GetInstance();
+    Window.SetChoiceTitle(kWhereTo);
+
+    for (const FlagPoint* const pOther : Others)
+    {
+        Window.AddChoice(pOther->m_NameText, pOther->m_Number);
+    }
+
+    Window.AddChoice(kStay, kNowhere);
+
+    return Window.StartChoices([Here](int32_t Wanted) { AnswerTravel(Wanted, Here); });
+}
+
+bool GameMenus::IsTravelOpen(void) const { return UIManager::GetInstance().IsOpen(Menu::Travel); }
+
+void GameMenus::OpenQuestMap(void)
+{
+    const QuestRecord* const pQuest = QuestTable::GetInstance().Find(GameProgress::GetInstance().GetData().m_MediatedQuest);
+    QuestMapScreen* const pMap = FindScreen<QuestMapScreen>(Menu::DebolMap);
+
+    if (pQuest == nullptr || pMap == nullptr || AreaMap::GetInBook(pQuest->m_ClientMap) == nullptr)
+    {
+        return;
+    }
+
+    QuestMapScreen::Client Client;
+    Client.m_Map = pQuest->m_ClientMap;
+    std::ranges::copy(pQuest->m_ClientOnMap, std::begin(Client.m_OnMap));
+    std::ranges::copy(pQuest->m_ClientInWorld, std::begin(Client.m_InWorld));
+    pMap->SetClient(Client);
+    UIManager::GetInstance().Open(Menu::DebolMap);
+}
+
+bool GameMenus::IsQuestMapOpen(void) const { return UIManager::GetInstance().IsOpen(Menu::DebolMap); }
+
+void GameMenus::UpdateTravel(void)
+{
+    static constexpr int32_t kNowhere = -1;
+
+    UIManager& Menus = UIManager::GetInstance();
+
+    if (Menus.IsOpen(Menu::DebolMap) && Menus.IsDone(Menu::DebolMap))
+    {
+        Menus.Close(Menu::DebolMap);
+    }
+
+    if (Menus.IsOpen(Menu::Travel) && Menus.IsDone(Menu::Travel))
+    {
+        const TravelScreen* const pTravel = FindScreen<TravelScreen>(Menu::Travel);
+        Menus.Close(Menu::Travel);
+        AnswerTravel(pTravel != nullptr ? pTravel->GetChosen().value_or(kNowhere) : kNowhere, m_TravelsFrom);
     }
 }
 

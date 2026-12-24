@@ -31,6 +31,9 @@ public:
 
     explicit SaveMenuScreen(const InputManager& Input);
 
+    /** @brief Menu number 17, LostSaveDataSequence: a scene, in which the player only looks on. */
+    void SetFadesOut(void) noexcept { m_bFadesOut = true; }
+
     /** @brief To be set before it is shown. */
     void SetLanguage(TextLanguage Language) noexcept { m_Font.m_Language = Language; }
 
@@ -40,8 +43,11 @@ public:
     /** @brief The file that was saved or loaded; SaveloadMenuRootSequence::kNoSlot for none. */
     int32_t GetSlot(void) const noexcept { return m_DoneSlot; }
 
-    bool IsReady(void) const noexcept override { return m_bHasFailed || m_Sequence != nullptr; }
-    bool IsDone(void) const noexcept override { return m_bHasFailed || (m_Sequence != nullptr && m_Sequence->IsDone()); }
+    bool IsReady(void) const noexcept override { return m_bHasFailed || m_Sequence != nullptr || (m_bFadesOut && m_Root != nullptr); }
+    bool IsDone(void) const noexcept override
+    {
+        return m_bHasFailed || (m_Sequence != nullptr && m_Sequence->IsDone()) || (m_bFadesOut && m_FadeStep == FadeStep::Gone);
+    }
 
     bool IsClosed(void) const noexcept override { return !m_Packs[Pack_Picture]; }
 
@@ -72,6 +78,20 @@ private:
         Pack_Mark,
         Pack_Count,
     };
+
+    /** @brief What the rows do then. */
+    enum class FadeStep : uint32_t
+    {
+        Wait,
+        Fades, // a file
+        Pause, // before the next one
+        Rest,
+        Closes,
+        Gone,
+    };
+
+    void BeginFading(void);
+    void UpdateFading(float DeltaSeconds);
 
     bool CreatePicture(void);
     void ShowHeadings(const tp::tanda::CompositionNode& Menu) const;
@@ -110,4 +130,9 @@ private:
     tp::rhi::RefPtr<tp::rhi::CommandList> m_Lists[kFramesInFlight];
     uint64_t m_DrawnFrames = 0;
     bool m_bHasFailed = false;
+    bool m_bFadesOut = false;
+    FadeStep m_FadeStep = FadeStep::Wait; // +0x48 of LostSaveDataSequence, which has a number for each file
+    int32_t m_FadeRow = 0;
+    float m_FadeSeconds = 0.0f;
+    bool m_bHasMarked = false; // +0x5C: the second sound of a file is out
 };

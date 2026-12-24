@@ -28,6 +28,7 @@ static constexpr const char* kIconPackName = "ui/tanda/common/menu_icon";
 static constexpr const char* kTitleIconPackName = "ui/tanda/common/title_icon";
 static constexpr const char* kMarkPackName = "ui/tanda/common/decision_mark";
 static constexpr const char* kNewPackName = "ui/tanda/common/new_icon";
+static constexpr const char* kNoticePackName = "ui/tanda/common/notice_icon";
 
 static constexpr Part kCircleS = { kCirclePackName, "circle.tanda", "circle_s" }; // round a button of the home
 static constexpr Part kCircleM = { kCirclePackName, "circle.tanda", "circle_m" }; // round a row
@@ -46,6 +47,8 @@ static constexpr Part kShopLine = { kLinePackName, "line.tanda", "shop_line" };
 static constexpr Part kIcon = { kIconPackName, "menu_icon.tanda", "menu_icon" };       // in front of a row
 static constexpr Part kTitleIcon = { kTitleIconPackName, "title_icon.tanda", "com" }; // in front of a heading
 static constexpr Part kNew = { kNewPackName, "new_icon.tanda", "new_icon" }; // on what the player has not looked at yet
+static constexpr Part kNoticeWhite = { kNoticePackName, "notice_icon.tanda", "notice_icon_w" }; // something is not right with a row
+static constexpr Part kNoticeBlack = { kNoticePackName, "notice_icon.tanda", "notice_icon b" }; // spelled so in the file
 static constexpr Part kMark = { kMarkPackName, "mark.tanda", "mark" }; // on a button
 
 /** @brief An arrow stands still; without markers it would go through its other pictures too, those for a press of the button (inferred). */
@@ -92,6 +95,21 @@ inline tp::tanda::CompositionNode* Attach(const tp::tanda::CompositionNode& Owne
     }
 
     return pNew;
+}
+
+/**
+ * @brief The bar beside a list is as long as the share of the rows that are seen, 0x140467A20 (read): the time of its composition says how
+ * far down its end is. How far down it begins is inferred.
+ */
+inline void MoveScrollBar(tp::tanda::CompositionNode& Bar, size_t First, size_t Seen, size_t Count)
+{
+    const auto Whole = static_cast<float>(Count);
+    Bar.SetTimeShare(Seen < Count ? static_cast<float>(Seen) / Whole : 1.0f);
+
+    if (tp::tanda::NodeBase* const pMoved = Bar.Find("bar"))
+    {
+        pMoved->SetOffset({ 0.0f, Bar.GetSize().m_Y * static_cast<float>(First) / Whole });
+    }
 }
 
 } // namespace menu_parts

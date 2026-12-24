@@ -329,6 +329,11 @@ void ShopMenuRootSequence::UpdateList(const MenuInput& Input, float DeltaSeconds
     const int32_t Place = Input.m_bHasMouseMoved ? m_View.FindPlaceAt(Input.m_MouseX, Input.m_MouseY) : -1;
     const bool IsOnRow = Place >= 0 && m_First + Place < static_cast<int32_t>(m_Rows.size());
 
+    // The smith's list has no count and no button for the mouse, so there a click on the marked row is enough (inferred).
+    const int32_t Clicked = Input.IsClicked() ? m_View.FindCountArrowAt(Input.m_MouseX, Input.m_MouseY) : 0;
+    const bool IsRowClicked =
+        m_Mode == ShopMode::Forge && Input.IsClicked() && m_First + m_View.FindPlaceAt(Input.m_MouseX, Input.m_MouseY) == m_Cursor;
+
     if (const int32_t Step = m_Steps.FindStep(GetUp(Input), GetDown(Input), DeltaSeconds); Step != 0 && m_Rows.size() > 1)
     {
         Move(m_Cursor + Step);
@@ -337,13 +342,13 @@ void ShopMenuRootSequence::UpdateList(const MenuInput& Input, float DeltaSeconds
     {
         Move(m_First + Place);
     }
-    else if (const int32_t More = m_Counts.FindStep(GetLeft(Input), GetRight(Input), DeltaSeconds);
+    else if (const int32_t More = m_Counts.FindStep(GetLeft(Input), GetRight(Input), DeltaSeconds) + Clicked;
              More != 0 && m_Mode != ShopMode::Forge)
     {
         m_View.PlaySe(ChangeCount(More) ? ShopSound::Count : ShopSound::Refused);
         ShowRows();
     }
-    else if (Input.IsDecidePressed() || (Input.IsClicked() && m_View.IsConfirmAt(Input.m_MouseX, Input.m_MouseY)))
+    else if (Input.IsDecidePressed() || IsRowClicked || (Input.IsClicked() && m_View.IsConfirmAt(Input.m_MouseX, Input.m_MouseY)))
     {
         const bool HasChosen = m_Mode == ShopMode::Forge
                                    ? CanForge(m_Rows[static_cast<size_t>(m_Cursor)])

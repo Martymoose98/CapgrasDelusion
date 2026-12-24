@@ -43,6 +43,12 @@ public:
     const rhi::RefPtr<rhi::Sampler>& GetSampler(MaterialPipelineInitializerBase::PassSampler Wanted) const noexcept;
 
     /**
+     * @brief The player's setting for the filtering of textures: 16, 8, 4 or 2. While nothing is recorded in this frame yet. 0x1407D10C0
+     * (read) puts another sampler there; ours changes the one that all materials have already.
+     */
+    void SetAnisotropy(uint32_t Value);
+
+    /**
      * @brief Records the copies that were noted and are not recorded yet. Every task calls it that draws; the first one of a frame gets them.
      * Retail keeps them in a list of its own, InitCommands (RTTI).
      */
@@ -56,6 +62,7 @@ public:
 
 private:
     static constexpr size_t kFramesInFlight = 2; // one is recorded while the other is replayed
+    static constexpr uint32_t kBestAnisotropy = 16; // the first of the five settings; the others are 8, 4, 2 and 2 (0x1403B3E30, read)
 
     rhi::Device* m_pDevice = nullptr;
     std::mutex m_Lock;
@@ -66,6 +73,7 @@ private:
     using PassSampler = MaterialPipelineInitializerBase::PassSampler;
     std::array<rhi::RefPtr<rhi::Sampler>, static_cast<size_t>(PassSampler::Count)> m_Samplers; // +0x1D8 to +0x210
     rhi::RefPtr<rhi::Sampler> m_TextureSampler; // +0x218: the player's setting for the filtering of textures
+    uint32_t m_Anisotropy = kBestAnisotropy;
 };
 
 } // namespace tp::gx

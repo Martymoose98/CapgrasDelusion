@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 #include "capgras/Log.h"
 
@@ -16,6 +17,7 @@ enum OptionWindow : uint32_t
     OptionWindow_Leave = 2264,
     OptionWindow_AutoBattle = 2270,
     OptionWindow_OnlyWhenEasy = 2271,
+    OptionWindow_KeyTwice = 2281,
     OptionWindow_OtherLanguage = 2716,
 };
 
@@ -43,12 +45,23 @@ enum Other : int32_t
     Other_Quit = 3,
 };
 
+/** @brief The last rows of the page of the controls, behind the seven ways to hold a pad. */
+static constexpr int32_t kOwnPadRow = 7;
+static constexpr int32_t kOwnKeysRow = 8;
+static constexpr const char* kKeyListName = "ui_option_key_config_action_list.bxon";
+
+static constexpr uint32_t kFirstKeySign = 244; // ButtonSigns: the picture of the key 0
+static constexpr uint32_t kLeftStickSign = 108;
+static constexpr uint32_t kRightStickSign = 109;
+
 OptionMenuRootSequence::OptionMenuRootSequence(OptionView& View, bool IsFromHome, const OptionProgress& Progress)
     : m_View(View), m_bIsFromHome(IsFromHome), m_Progress(Progress), m_Copy(std::make_unique<SystemSaveData>(View.GetSettings())),
       m_NewPlayer(std::make_unique<SystemSaveData>())
 {
     // The language of a new player is that of Windows in retail (0x1403B3460, read); here the one that is there stays.
     m_NewPlayer->Reset(m_Copy->m_TextLanguage);
+    View.FillButtons(*m_NewPlayer);
+    View.FillButtons(*m_Copy);
 }
 
 /** @brief 0x140490140 (read). */
@@ -74,8 +87,10 @@ void OptionMenuRootSequence::ShowList(bool IsFirst, OptionPage Page, int32_t Cho
     m_Page = Page;
     m_Rows.clear();
 
-    for (const OptionSettingItemListParam::Item& Item :
-         m_View.GetList(IsFirst ? GetFirstOptionListName(m_Progress) : GetOptionListName(Page, m_Progress)))
+    const char* const pPageName = IsFirst ? GetFirstOptionListName(m_Progress) : GetOptionListName(Page, m_Progress);
+    const char* const pName = m_bIsKeyList ? kKeyListName : pPageName;
+
+    for (const OptionSettingItemListParam::Item& Item : m_View.GetList(pName))
     {
         OptionRow Row;
         Row.m_Kind = Item.m_Kind;
@@ -122,9 +137,17 @@ void OptionMenuRootSequence::AddFriendlyFire(void)
     m_Rows.insert(Last.base(), Row);
 }
 
-/** @brief Of the page of the others: loading and the way to the title are for the home. 0x1404944A0 (read) says it for every page. */
+/**
+ * @brief Of the page of the others: loading and the way to the title are for the home. 0x1404944A0 (read) says it for every page. Who holds
+ * the pad with one hand has no buttons of one's own: 0x140492AC0 (read) refuses, but the row does not look so there.
+ */
 bool OptionMenuRootSequence::IsUsable(size_t Row) const noexcept
 {
+    if (m_Page == OptionPage::Controls && !m_bIsKeyList && Row == static_cast<size_t>(kOwnPadRow))
+    {
+        return m_Copy->m_PadLayout == 0 || m_Copy->m_PadLayout >= kOwnPadRow;
+    }
+
     const bool IsForHomeOnly = m_Page == OptionPage::Others && (Row == Other_Load || Row == Other_Title);
 
     return !IsForHomeOnly || m_bIsFromHome;
@@ -152,6 +175,24 @@ void OptionMenuRootSequence::Refresh(void)
             Row.m_bIsMarked = Level != std::end(kLevels) && Level - std::begin(kLevels) == static_cast<ptrdiff_t>(m_Copy->m_Difficulty);
         }
 
+        if (const uint8_t* const pKey = m_bIsKeyList ? FindOptionKey(*m_Copy, Index) : nullptr)
+        {
+            size_t Uses = 0;
+
+            for (size_t Other = 0; Other < kOptionKeyCount; ++Other)
+            {
+                Uses += *FindOptionKey(*m_Copy, Other) == *pKey ? 1u : 0u;
+            }
+
+            Row.m_Sign = kFirstKeySign + *pKey;
+            Row.m_bIsNoticed = Uses > 1;
+        }
+
+        if (Row.m_NameText == OptionText_Resolution)
+        {
+            Row.m_Size = { m_Copy->m_WindowWidth, m_Copy->m_WindowHeight };
+        }
+
         if (Row.m_pField == nullptr || Row.m_Kind == Kind::Button)
         {
             continue;
@@ -163,10 +204,16 @@ void OptionMenuRootSequence::Refresh(void)
         Row.m_bCanGoLeft = CanChangeOption(*m_Copy, Field, true, m_bIsFromHome);
         Row.m_bCanGoRight = CanChangeOption(*m_Copy, Field, false, m_bIsFromHome);
         Row.m_bIsUsable = Row.m_bCanGoLeft || Row.m_bCanGoRight;
+
+        if (Row.m_NameText == OptionText_CameraStick)
+        {
+            Row.m_Sign = m_Copy->m_ExchangesSticks != 0 ? kLeftStickSign : kRightStickSign;
+        }
     }
 
     OptionView::Page Shown;
     Shown.m_bIsFirst = m_bIsFirst;
+    Shown.m_bIsKeys = m_bIsKeyList;
     Shown.m_Which = m_Page;
     Shown.m_Rows = m_Rows;
     Shown.m_FirstRow = m_FirstRow;
@@ -199,6 +246,12 @@ void OptionMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
     if (m_Question != Question::None)
     {
         Answer();
+        return;
+    }
+
+    if (m_Overlay)
+    {
+        UpdateOverlay(Input, DeltaSeconds);
         return;
     }
 
@@ -264,6 +317,26 @@ void OptionMenuRootSequence::Change(bool IsLeft)
     Refresh();
 }
 
+void OptionMenuRootSequence::UpdateOverlay(const MenuInput& Input, float DeltaSeconds)
+{
+    const OptionOverlay::Result Outcome = m_Overlay->Update(Input, DeltaSeconds);
+
+    if (Outcome == OptionOverlay::Result::Open)
+    {
+        return;
+    }
+
+    m_Overlay.reset();
+
+    if (Outcome == OptionOverlay::Result::Store)
+    {
+        Store();
+        return;
+    }
+
+    Refresh();
+}
+
 // ---- Deciding --------------------------------------------------------------------------------------------------------------------
 
 /** @brief 0x140493570 (read), and 0x140492670 for the list of the pages. */
@@ -282,6 +355,38 @@ void OptionMenuRootSequence::Decide(void)
     {
         m_View.PlaySe(OptionSound::Decide);
         Ask(OptionWindow_Defaults, Question::Defaults);
+        return;
+    }
+
+    if (m_bIsKeyList)
+    {
+        m_View.PlaySe(OptionSound::Decide);
+
+        if (FindOptionKey(*m_Copy, static_cast<size_t>(Row)) != nullptr)
+        {
+            m_Overlay = std::make_unique<OptionKeyQuestion>(m_View, *m_Copy, static_cast<size_t>(Row));
+        }
+        else if (IsChanged())
+        {
+            Ask(OptionWindow_SaveChanges, Question::Keys);
+        }
+
+        return;
+    }
+
+    if (NameText == OptionText_Brightness || NameText == OptionText_Resolution)
+    {
+        m_View.PlaySe(OptionSound::Decide);
+
+        if (NameText == OptionText_Brightness)
+        {
+            m_Overlay = std::make_unique<OptionBrightness>(m_View, *m_Copy);
+        }
+        else
+        {
+            m_Overlay = std::make_unique<OptionWindowSizes>(m_View, *m_Copy);
+        }
+
         return;
     }
 
@@ -318,8 +423,16 @@ void OptionMenuRootSequence::Decide(void)
         ShowList(false, static_cast<OptionPage>(Row + 1), 0);
         break;
 
+    case OptionPage::Controls:
+        DecideControls(Row);
+        break;
+
     case OptionPage::Others:
         DecideOthers(Row);
+        break;
+
+    case OptionPage::Credits:
+        DecideCredits(Row);
         break;
 
     case OptionPage::Difficulty:
@@ -350,6 +463,23 @@ void OptionMenuRootSequence::DecideFirst(int32_t NameText)
         m_View.PlaySe(OptionSound::TurnPage);
         m_View.PlaySe(OptionSound::Decide);
         ShowList(false, OptionPage::Difficulty, static_cast<int32_t>(m_Copy->m_Difficulty));
+        break;
+
+    case RowName_Clothes:
+    case RowName_Credits:
+        m_View.PlaySe(OptionSound::TurnPage);
+        m_View.PlaySe(OptionSound::Decide);
+        ShowList(false, NameText == RowName_Clothes ? OptionPage::Clothes : OptionPage::Credits, 0);
+        break;
+
+    case RowName_Licence:
+        m_View.PlaySe(OptionSound::Decide);
+        m_View.ShowLicences();
+        break;
+
+    case RowName_Greeting:
+        m_View.PlaySe(OptionSound::Decide);
+        m_View.PlayGreeting();
         break;
 
     case RowName_Return:
@@ -385,6 +515,24 @@ void OptionMenuRootSequence::DecideDifficulty(int32_t NameText)
     Refresh();
 }
 
+/** @brief The first row shows those of the last ending that the player has seen. In 0x140493570 (read). */
+void OptionMenuRootSequence::DecideCredits(int32_t Row)
+{
+    static constexpr int32_t kOlderGame = -1;
+    static constexpr int32_t kEndings[] = { 5, 3, 2, 1, 0 }; // E, D, C, B, A: the save has a bit for each
+
+    int32_t Ending = kOlderGame;
+
+    if (Row == 0)
+    {
+        const uint32_t Seen = m_View.GetSettings().m_Endings;
+        const auto Last = std::ranges::find_if(kEndings, [Seen](int32_t Which) { return (Seen & (1u << Which)) != 0; });
+        Ending = Last != std::end(kEndings) ? *Last : 0;
+    }
+
+    m_View.PlaySe(m_View.ShowCredits(Ending) ? OptionSound::Decide : OptionSound::Refused);
+}
+
 void OptionMenuRootSequence::DecideOthers(int32_t Row)
 {
     if (!IsUsable(static_cast<size_t>(Row)))
@@ -414,6 +562,32 @@ void OptionMenuRootSequence::DecideOthers(int32_t Row)
     }
 }
 
+/** @brief 0x140492AC0 (read). */
+void OptionMenuRootSequence::DecideControls(int32_t Row)
+{
+    if (!IsUsable(static_cast<size_t>(Row)))
+    {
+        m_View.PlaySe(OptionSound::Refused);
+        return;
+    }
+
+    m_View.PlaySe(OptionSound::Decide);
+
+    if (Row < kOwnPadRow)
+    {
+        m_Overlay = std::make_unique<OptionPadLayouts>(m_View, *m_Copy, Row);
+    }
+    else if (Row == kOwnPadRow)
+    {
+        m_Overlay = std::make_unique<OptionPadButtons>(m_View, *m_Copy);
+    }
+    else if (Row == kOwnKeysRow)
+    {
+        m_bIsKeyList = true;
+        ShowList(false, OptionPage::Controls, 0);
+    }
+}
+
 /** @brief The end of 0x140498410 and of 0x140498140 (read). */
 void OptionMenuRootSequence::Cancel(void)
 {
@@ -427,7 +601,7 @@ void OptionMenuRootSequence::Cancel(void)
 
     if (IsChanged())
     {
-        Ask(OptionWindow_SaveChanges, Question::SaveChanges);
+        Ask(OptionWindow_SaveChanges, m_bIsKeyList ? Question::KeysAndBack : Question::SaveChanges);
         return;
     }
 
@@ -436,6 +610,12 @@ void OptionMenuRootSequence::Cancel(void)
 
 void OptionMenuRootSequence::GoBack(void)
 {
+    if (std::exchange(m_bIsKeyList, false))
+    {
+        ShowList(false, OptionPage::Controls, kOwnKeysRow);
+        return;
+    }
+
     const bool IsOfFirstList = m_Page == OptionPage::Settings || m_Page >= OptionPage::Difficulty || m_bCameFromDifficulty;
 
     if (IsOfFirstList && !m_bIsFromHome)
@@ -479,10 +659,11 @@ void OptionMenuRootSequence::Answer(void)
 
     if (!IsYes)
     {
-        if (About == Question::SaveChanges)
+        if (About == Question::SaveChanges || About == Question::KeysAndBack)
         {
             *m_Copy = m_View.GetSettings();
             m_View.PreviewVolumes(*m_Copy);
+            m_View.PreviewBrightness(m_Copy->m_Brightness);
             GoBack();
         }
 
@@ -522,6 +703,11 @@ void OptionMenuRootSequence::Answer(void)
         ShowList(false, OptionPage::AutoBattle, 0);
         break;
 
+    case Question::Keys:
+    case Question::KeysAndBack:
+        StoreKeys(About == Question::KeysAndBack);
+        break;
+
     case Question::Load:
         Finish(Result::Load);
         break;
@@ -536,6 +722,22 @@ void OptionMenuRootSequence::Answer(void)
 
     default:
         break;
+    }
+}
+
+void OptionMenuRootSequence::StoreKeys(bool Leaves)
+{
+    if (HasOptionKeyTwice(*m_Copy))
+    {
+        m_View.OpenWindow(OptionWindow_KeyTwice);
+        return;
+    }
+
+    Store();
+
+    if (Leaves)
+    {
+        m_Question = Question::GoBack;
     }
 }
 
@@ -586,8 +788,20 @@ void OptionMenuRootSequence::Store(void)
     Refresh();
 }
 
+/** @brief 0x140493F60, for the keys 0x140493D00 (read). */
 void OptionMenuRootSequence::Reset(void)
 {
+    if (m_bIsKeyList)
+    {
+        for (size_t Row = 0; Row < kOptionKeyCount; ++Row)
+        {
+            *FindOptionKey(*m_Copy, Row) = MoveKeyToKeyboard(*FindOptionKey(*m_NewPlayer, Row), 0, m_Copy->m_KeyboardLayout);
+        }
+
+        Refresh();
+        return;
+    }
+
     const uint8_t WeaponSwitch = m_Copy->m_AutoBattle[AutoBattle_WeaponSwitch];
 
     for (int32_t Page = 0; Page < static_cast<int32_t>(OptionPage::Count); ++Page)
@@ -607,6 +821,7 @@ void OptionMenuRootSequence::Reset(void)
     }
 
     m_View.PreviewVolumes(*m_Copy);
+    m_View.PreviewBrightness(m_Copy->m_Brightness);
     Refresh();
 }
 

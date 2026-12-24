@@ -39,7 +39,15 @@ public:
         Count = 7,
     };
 
-    explicit WhiteBookScreen(const InputManager& Input) noexcept : m_Input(Input) {}
+    /** @brief What it is opened for. The last two are parts of the story, in which the player only looks on: menus 4 and 5. */
+    enum class Purpose : uint32_t
+    {
+        Reading,
+        FadingOut, // LostWhiteBookSequence: a scene, in which the player only looks on
+        FadingIn,  // ResurrectWhiteBookSequence: the same the other way round
+    };
+
+    explicit WhiteBookScreen(const InputManager& Input, Purpose Why = Purpose::Reading) noexcept : m_Input(Input), m_Purpose(Why) {}
 
     /** @brief To be set before it is shown. */
     void SetLanguage(TextLanguage Language) noexcept { m_Font.m_Language = Language; }
@@ -99,7 +107,23 @@ private:
     bool UpdateTurning(const MenuInput& Input);
     void Close(void);
 
+    /** @brief What the pages of a scene do one after the other. */
+    enum class Step : uint32_t
+    {
+        Wait,
+        Tag,
+        Words,
+        Rest,
+    };
+
+    void BeginStory(void);
+    void UpdateStory(float DeltaSeconds);
+    tp::tanda::CompositionNode* FindWords(size_t Page) const;
+
     const InputManager& m_Input;
+    const Purpose m_Purpose;
+    Step m_Step = Step::Wait;
+    float m_StepSeconds = 0.0f;
     std::array<tp::fnd::SharedHandle<tp::res::ResourcePack>, Pack_Count> m_Packs;
     UiFont m_Font;
     BookTools m_Tools;

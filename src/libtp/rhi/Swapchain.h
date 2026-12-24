@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include <dxgi1_4.h>
 #include <wrl/client.h>
@@ -22,7 +23,7 @@ struct SwapchainDesc
     bool m_bWindowed = true;
 };
 
-/** @brief The window's back buffers. Class name from RTTI. Retail also resizes, goes full screen and sets HDR colour spaces. */
+/** @brief The window's back buffers. Class name from RTTI. Retail also goes full screen and sets HDR colour spaces. */
 class Swapchain final : public ReferenceObject
 {
 public:
@@ -34,6 +35,13 @@ public:
      * @return false when the window cannot show anything.
      */
     bool Present(void);
+
+    /**
+     * @brief Back buffers of another size; while the queue is idle. The texture and its view stay the same objects, so what was recorded
+     * before still finds them. Slot 7 (read at 0x1407D40F0). @param Others more views of the back buffer, which have to let go of it, too
+     * @return false when Direct3D refuses: then the old size stays
+     */
+    bool Resize(Device& Owner, uint32_t Width, uint32_t Height, std::span<const RefPtr<RenderTargetView>> Others);
 
     const SwapchainDesc& GetDesc(void) const noexcept { return m_Desc; }
     IDXGISwapChain1& GetDxgi(void) const noexcept { return *m_Swapchain.Get(); }

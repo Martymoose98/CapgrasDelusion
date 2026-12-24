@@ -15,20 +15,22 @@ the type information.
 | 1 | `SystemShortRootSequence` | quick menu: lists of things and weapons | yes |
 | 2 | `SystemHomeRootSequence` | home: what the player's button opens | yes |
 | 3 | `WhiteBookRootSequence` | the book, with seven tabs | yes, but for details |
-| 4, 5 | `LostWhiteBookSequence`, `ResurrectWhiteBookSequence` | the book goes and comes back | - |
+| 4, 5 | `LostWhiteBookSequence`, `ResurrectWhiteBookSequence` | two scenes with the look of the book, in which the player only looks on | yes, but for details |
 | 6 | `RecordBookRootSequence` | letters and records | yes |
-| 7, 8 | `SaveloadMenuRootSequence`, `SystemSaveloadMenuRootSequence` | save files; without the look of the book | 7 |
+| 7, 8 | `SaveloadMenuRootSequence`, `SystemSaveloadMenuRootSequence` | save files; the second has no picture of its own | yes |
 | 9 | `ShopMenuRootSequence` | shop, and the smith | yes, but for details |
-| 10 | `LargeMapRootSequence` | the map of the place | yes, but for some signs |
-| 11 | `DebolMapRootSequence` | the map of the world | - |
+| 10 | `LargeMapRootSequence` | the map of the place | yes |
+| 11 | `DebolMapRootSequence` | the way to somebody who has a quest | yes |
 | 12 | `NameInputRootSequence` | the player's name | yes |
-| 13 | `OptionMenuRootSequence` | options | yes, but for some pages |
+| 13 | `OptionMenuRootSequence` | options | yes, but for the credits |
 | 14 | `GameOverRootSequence` | game over | yes |
-| 15 | `WarpRootSequence` | travel | - |
-| 16, 17, 18 | `ResurrectMagicSequence`, `LostSaveDataSequence`, `ResurrectSaveDataSequence` | parts of the last endings | - |
+| 15 | `WarpRootSequence` | travel: where to | yes |
+| 16 | `ResurrectMagicSequence` | no script of the game opens it (measured) | - |
+| 17 | `LostSaveDataSequence` | a scene with the look of menu 7 | yes, but for details |
+| 18 | `ResurrectSaveDataSequence` | nothing was found that opens it | - |
 | 19 | `QuickMagicEditSequence` | magic on the buttons | yes |
 | 20 | `KaineTutorialSequence` | tutorials | yes |
-| 21 | `LicenseRootSequence` | licences | - |
+| 21 | `LicenseRootSequence` | licences | yes |
 
 The book (3), the tutorials (20) and the options (13) are also opened by the home menu, as its children (0x1404D4F60, read).
 
@@ -156,10 +158,21 @@ cuts out. It is there when nothing is paused, nobody speaks, no menu is open and
 (measured); the menus' buttons close it as well. It shows the whole picture with the name of the place, or text 1900100 without the map
 (0x14046D5C0, read).
 
-**Signs** (0x140458B40, read; the kinds are retail's numbers): enemies (18), which turn; friends (20); people who have something to say
-from near (16) or from afar (17), by the reach of their talk; the place to save, the ways out and the names of the places behind them. Not
-built: who has a quest to give (16), shops (5 to 12), animals (19), ways across the water (2), wells (15), and names that change with the
-story.
+**Signs** (the kinds are retail's numbers). Not every map has all of them:
+
+| Sign | Small (0x140458B40) | Large (0x14046D900) | Book (0x140500F80) |
+|---|---|---|---|
+| the player (0), the goal (13), companions (20) | yes | yes | not the companions |
+| people who have something to say from near (16) or from afar (17), by the reach of their talk; enemies (18), animals (19) | yes | - | - |
+| who has given a quest, by a mediator: 16 in a brighter look, or 3 in the book | yes | - | yes |
+| shops (5 to 12), by what `_SetShopNpc` says of a person; landing places (2), wells (15), mail boxes (4) | yes | yes | yes, with a line in the list |
+
+Shops, landing places, wells and mail boxes have their place in the picture's file; a flag or a person only switches them on (0x140455BD0,
+read). On the small map the sign of a shop goes as long as its owner has something else to say.
+
+**Names and ways** are set by a class for each map (slot 9 of the 36 classes `MinimapWidget_*`, slot 3 of `MenuMapWidget_*`, read). Some
+come with a flag: text 30033600 stands for a place that has no name yet, and two ways out are not there at all before
+(`src/game/MapSigns.cpp`).
 
 **Where to go** (13). `_SetPlayerDestination` gives a place, `_SetPlayerDestinationToActor` somebody who takes the sign along, and the number
 of a quest; -2 stands for the story, and only that one is on these two maps (0x1403B1A30, 0x1403B19A0 and 0x1403B0B60, read). On the large
@@ -194,8 +207,6 @@ sells something that the shop sells too, the same share counts; for anything els
 **The smith** (0x1404C0ED0, 0x1404C21D0, read) is a shop of the other kind. The list has all of the player's weapons that have a level
 left. It takes the price and up to three materials of the next level, and only a weapon for which all of them are there can be chosen
 (0x1403B4ED0, read).
-
-Not built: the pictures of the kinds of things, the bar beside the list, and the pointer on the arrows beside the count.
 
 ## 6. The options
 
@@ -236,17 +247,38 @@ seven values at once, and changing one of them makes it the player's own (0x1404
 
 | Page | Counts | Has no effect yet |
 |---|---|---|
-| language | voices, texts, subtitles | the layout of the keyboard |
+| language | voices, texts, subtitles; for another keyboard the keys move, so that they stay where they lie | the signs of its own keys |
 | game | the whole display, the player's gauges, the boss's gauge, the small map, dashing by itself, the button to decide, playing in the background | vibration, the enemies' gauges, the log of texts, the counter of blows, the mark on the target, the quick change of weapons |
-| camera | both directions, the distance, both speeds, both rates of the turning by itself and of the following, the speed and the moment of the swing, shaking, the pull | the distance in fights, both speeds with magic, the speeds for bosses, for looking and for the locked target, the exchange of the sticks |
-| screen | the changing resolution | everything else |
+| camera | both directions, the distance, both speeds, both rates of the turning by itself and of the following, the speed and the moment of the swing, shaking, the pull, the exchange of the sticks | the distance in fights, both speeds with magic, the speeds for bosses, for looking and for the locked target |
+| screen | everything | - |
 | sound | the four volumes, the other music, sound in the background | the speakers |
 | automatic fighting | - | everything |
+| controls | everything; the menus take their buttons from the pad itself, as in retail | - |
 
 The difficulty counts at once.
 
-**Not built**: the pages for brightness, size of the window and the controls, clothes, the greeting, the licences and the credits. Their rows
-are there, but nothing opens.
+**Pages over the list** (`src/game/OptionOverlay.h`).
+
+- *Brightness* (0x140497E80, read): eleven steps, each a gamma for the picture of the map, 1.5 down to 0.5. How the two books on the page
+  get it was not found; ours brightens them by what that gamma does to a dark grey.
+- *The size of the window* (0x14049A600, 0x14048CE90, read): retail lists every mode of the monitor from 1280 x 720 on. It applies size and
+  mode at once and does not ask whether the player can see anything (0x140494D20, read).
+- *The pad* (0x140484170, 0x140483700, read). `keyconf_param.bxon` has seven ways to hold it: the usual one, three for the left hand and
+  three for the right. With one for the right hand the sticks change places (0x140494A70, read). The player's own begins with the usual one;
+  the shoulder buttons and triggers stay with the magic. A button that is chosen for something else leaves what it was for without one.
+  Without a button for the main menu nothing can be saved.
+- *The keys* (0x140483060, 0x1404834D0, read): 26, and any key but Enter and Escape can be chosen. One that is there twice gets a sign, and
+  the page cannot be saved like that.
+
+**Different from retail on purpose.** The sizes are only those of 16 to 9 that fit on the monitor, since the menus have no black edges yet.
+"Full screen" is a window without a frame over the monitor, whose mode stays as it is: Windows makes the picture larger, and the player can
+never be left with one that the monitor does not show. The saved size counts at the next start only if it was chosen in this program.
+
+**Clothes** (page 10) count from the next map on. The save has a byte for each kind that the player has, from +0x50 on (0x1403B3C60, read).
+
+**Licences** are menu 21, eleven pages (0x14046EFB0, read; `src/game/LicenseScreen.h`).
+
+**Not built**: the greeting, and what the page of the credits would show.
 
 ## 7. The book
 
@@ -285,8 +317,8 @@ arts by the magic's number less one, then the weapons. "The best" is the one wit
 the effects decides (0x1403C38A0, 0x1403C3280, read). In which order name and words stand goes by the language (0x140C11230, measured). What
 the words do in a fight is not built.
 
-Not built: that the letters of a page go and come one by one, the colour of the step of a quest that is being worked on, shops, harbours and
-givers of quests on the two maps, and in the list of words what is said about effects such as poison.
+Not built: that the letters of a page go and come one by one, the colour of the step of a quest that is being worked on, and in the list of
+words what is said about effects such as poison.
 
 ## 8. Letters and other papers
 
@@ -297,3 +329,28 @@ report (four each), two that move by themselves, and a picture of five pieces. L
 `ui/tanda/menu/record_book`. A text that is too long goes on by a line of 42 points, at once, after 0.3 seconds, and then every 0.1.
 
 Most papers wait for the player, for half a second at least, and the game stands still. Those that `_Open2DImage` shows wait for the script.
+
+## 9. Travelling, and the way to a client
+
+**Travelling** (0x1403B94C0, read). `point_table.ctf` has 51 places of nine kinds: 0 are the mail boxes, 1 to 3 are for menu 15 (on foot,
+harbours, wells), the others are lifts and boats, whose list is one as in a talk. A place counts once a script has said so with
+`_SetActiveWarpPoint`. `_StartWarpPointSelectWindow` gets the number of the place where the player is, and opens nothing if there is no
+other one of its kind.
+
+The menu (0x1404F3EB0, 0x1404F4590, read; `src/game/TravelScreen.h`) is the page of the book with the map of the world. Beside the map
+stands the name of this place, and below it up to five others. The one that is marked has an arrow on the map. A question follows, and then
+the function `SelectWarpPoint` of the map's script gets both numbers, or -1 for the first when the player stays (0x1403B9320, read). The
+journey is the script's.
+
+**The way to a client** (0x14070A140, read). `_StartQuestMediation` is a whole talk: up to three quests that somebody has to give, what each
+is about, and whether the player wants it. The number goes into the save at +0x70C, and menu 11 shows two maps, that of the place and that
+of the world, with the client's sign on both (0x14044E120, 0x14044E960, read; `src/game/QuestMapScreen.h`). A quest is to be had when the
+flag at +0x24 of its row is on and it has not begun; the row has the text about it at +0x0C, the map at +0x10, and from +0x14 on the
+client's places, in the points of the older game's smaller pictures: 1.5 and 1.34625 of ours.
+
+## 10. Scenes with the look of a menu
+
+In menus 4 and 5 (0x1404763E0 and 0x1404B2140, read in part) and 17 (0x140474690, read) the player only looks on. In C++ they are the
+screens of the book and of the save files with another purpose. The files have markers for them, `delete` and `restore` on every page and in
+every list, and `<page>_delete` and `<page>_restore` for the tags of the book. Not built: the noise over the picture at the end, and that
+lists which are longer than a page are gone through.

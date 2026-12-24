@@ -62,7 +62,7 @@ static_assert(sizeof(OptionSettingItemListParam::Item) == 24 && sizeof(OptionSet
 /** @brief What decides which of several lists a page has. */
 struct OptionProgress
 {
-    bool m_bHasWeaponKinds = false; // the second and the third kind of weapon, after the years between (flags read, their meaning inferred)
+    bool m_bHasWeaponKinds = false; // the second and the third kind of weapon (flags read, their meaning inferred)
     bool m_bHasEnding = false;      // any
     bool m_bHasClothes = false;     // other ones than the usual
     bool m_bHasGreeting = false;    // after the last ending (inferred)

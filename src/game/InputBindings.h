@@ -30,7 +30,9 @@ enum class InputAction : size_t
     Count = 15,
 };
 
-/** @brief The keys that the pad has sticks for, or nothing. In the order of the settings; the names of the last two are open. */
+/**
+ * @brief The keys that the pad has sticks for, or nothing. In the order of the settings, named after the list of the keys in the options.
+ */
 enum class InputKey : size_t
 {
     Forward = 0,
@@ -42,8 +44,8 @@ enum class InputKey : size_t
     LookLeft = 6,
     LookRight = 7,
     Slow = 8,
-    UNKNOWN_9 = 9,
-    UNKNOWN_10 = 10,
+    LastTarget = 9, // of who is looked at: to the one on the left
+    NextTarget = 10,
     Count = 11,
 };
 

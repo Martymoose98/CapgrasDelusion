@@ -106,6 +106,9 @@ public:
     /** @brief A swap chain's first buffer. 0x14079E960 (read). */
     bool InitializeBackBuffer(Device& Owner, const ObjectName& Name, const Swapchain& Source);
 
+    /** @brief Lets go of Direct3D's texture; who holds this object keeps it for the next InitializeBackBuffer. */
+    void ReleaseBackBuffer(void) noexcept { m_Resource.Reset(); }
+
     const TextureDesc& GetDesc(void) const noexcept { return m_Desc; }
     ID3D11Resource* GetResource(void) const noexcept { return m_Resource.Get(); }
     uint32_t GetSubresourceCount(void) const noexcept { return static_cast<uint32_t>(m_Layouts.size()); }
@@ -164,6 +167,9 @@ public:
     bool Initialize(Device& Owner, Texture& Target, Format ViewFormat = Format::Unknown, const ViewRange& Range = {});
 
     ID3D11RenderTargetView* GetView(void) const noexcept { return m_View.Get(); }
+
+    /** @brief Lets go of Direct3D's view, for a back buffer that gets another size; after that Initialize makes it anew. Ours. */
+    void ReleaseView(void) noexcept { m_View.Reset(); }
 
 private:
     RefPtr<Texture> m_Texture;

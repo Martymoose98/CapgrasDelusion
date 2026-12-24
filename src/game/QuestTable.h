@@ -29,7 +29,12 @@ struct QuestRecord
 {
     int32_t m_IsThere;   // 1, or -1 where there is none
     int32_t m_TitleText; // in nier_text.txd
-    int32_t m_Unknown_08[8];
+    int32_t m_Client;       // +0x08, the number of who gives it
+    int32_t m_ClientText;   // +0x0C: what one is told about it before one takes it
+    int32_t m_ClientMap;        // +0x10: where the client is, by AreaMap's numbers,
+    int32_t m_ClientOnMap[2];   // +0x14: there,
+    int32_t m_ClientInWorld[2]; // +0x1C: and on the map of the world
+    int32_t m_OfferFlag;    // +0x24: with it there is somebody who gives it
     int32_t m_LostFlag;     // +0x28: with it nobody can go on any more
     int32_t m_StepCount;    // +0x2C: with fewer than two it counts as none
     uint32_t m_StepsOffset; // +0x30, from the head of the file
@@ -136,6 +141,9 @@ public:
 
     /** @brief The last step whose flag is on, or none. 0x1403BA270 (read). */
     static std::optional<size_t> FindLastStep(std::span<const Step> Steps) noexcept;
+
+    /** @brief Whether somebody has it to give, and the player is not sent to them already. 0x1403BAB00 (read). */
+    bool IsOffered(int32_t Number) const;
 
     /** @brief How many of all quests are done, in percent. In 0x140521FA0 with 0x1403BA150 (read). */
     int32_t GetDoneShare(void) const noexcept;

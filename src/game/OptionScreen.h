@@ -84,6 +84,7 @@ private:
         Pack_Check,
         Pack_Icon,
         Pack_TitleIcon,
+        Pack_Notice,
         Pack_Count,
     };
 
@@ -104,6 +105,37 @@ private:
         std::array<Row, kRows> m_Rows = {};
     };
 
+    /** @brief The small list in a plate: one for the size of the window, one for what a button can be for. */
+    struct DialogView
+    {
+        struct Row
+        {
+            tp::tanda::CompositionNode* m_pNode = nullptr;
+            tp::tanda::CompositionNode* m_pLine = nullptr;
+        };
+
+        tp::tanda::CompositionNode* m_pNode = nullptr;
+        const char* m_TextLayer = "";
+        std::array<Row, OptionDialog::kShownRows> m_Rows = {};
+        bool m_bIsOpen = false;
+    };
+
+    /** @brief The page with the pad. */
+    struct PadView
+    {
+        struct Row
+        {
+            tp::tanda::CompositionNode* m_pNode = nullptr;
+            tp::tanda::CompositionNode* m_pLine = nullptr;
+        };
+
+        tp::tanda::CompositionNode* m_pPage = nullptr;
+        tp::tanda::CompositionNode* m_pTemplate = nullptr; // the name of one of the ways to hold it, between arrows
+        std::array<tp::tanda::CompositionNode*, OptionPadPage::kColumns> m_Lists = {};
+        std::array<std::array<Row, OptionPadPage::kRows>, OptionPadPage::kColumns> m_Rows = {};
+        bool m_bIsOpen = false;
+    };
+
     struct Look;
 
     static const Look& GetLook(bool IsFromHome) noexcept;
@@ -115,8 +147,14 @@ private:
     bool LoadTexts(void);
     bool UpdateLanguage(void);
     bool FindList(size_t Number);
+    bool FindDialog(DialogView& Found, const char* PageName, const char* DialogName, const char* RowPrefix, const char* LineLayer);
+    bool FindPad(void);
     void Turn(size_t Number);
+    void SetHelpShown(bool IsShown) const;
+    void Reopen(void);
     void ShowScrollBar(const List& Shown, size_t First, size_t Count) const;
+    void SetScrollBar(tp::tanda::CompositionNode& Bar, size_t First, size_t Shown, size_t Count) const;
+    void ShowPadRow(const PadView::Row& Place, const char* TextLayer, const OptionPadPage::Row& Row, bool IsChosen) const;
     void ShowRow(const List::Row& Place, const OptionRow* pRow, bool IsChosen) const;
     void ShowValue(const tp::tanda::CompositionNode& Place, const OptionRow& Row) const;
     void SetRowText(const tp::tanda::CompositionNode& Place, const char* Layer, const std::string& Text, bool IsUsable) const;
@@ -128,8 +166,23 @@ private:
     int32_t FindRowAt(float X, float Y) const override;
     OptionArrow FindArrowAt(float X, float Y) const override;
     void OpenWindow(uint32_t Number) override;
-    bool IsWindowOpen(void) const override { return m_Window.IsOpen() || m_SavingSeconds > 0.0f || m_ReportToOpen != 0; }
+    bool IsWindowOpen(void) const override;
     bool HasSaidYes(void) const override { return m_bHasSaidYes; }
+    void OpenButtonWindow(uint32_t Number, int32_t ActionText, uint8_t Button, uint8_t NewButton) override;
+    void ShowDialog(std::span<const OptionDialogRow> Rows, int32_t FirstRow, int32_t Chosen) override;
+    int32_t FindDialogRowAt(float X, float Y) const override;
+    void ShowBrightness(std::optional<int32_t> Value) override;
+    void PreviewBrightness(int32_t Value) override;
+    void ShowPad(const OptionPadPage* pPage) override;
+    PadPlace FindPadPlaceAt(float X, float Y) const override;
+    void ShowKeyQuestion(std::optional<uint8_t> Key) override;
+    std::optional<uint8_t> FindPressedKey(void) const override;
+    std::vector<OptionWindowSize> GetWindowSizes(void) const override;
+    std::array<uint8_t, InputBindings::kActions> GetPadLayout(int32_t Layout) const override;
+    void FillButtons(SystemSaveData& Settings) const override;
+    void ShowLicences(void) override;
+    void PlayGreeting(void) override;
+    bool ShowCredits(int32_t Ending) override;
     void PlaySe(OptionSound Sound) override;
     void Close(void) override;
     bool IsGone(void) const override;
@@ -149,8 +202,14 @@ private:
     std::unique_ptr<tp::tanda::CompositionNode> m_Back; // only from the title, as the next one
     std::unique_ptr<tp::tanda::CompositionNode> m_Book;
     std::unique_ptr<tp::tanda::CompositionNode> m_Root;
-    std::array<List, 3> m_Lists; // the title's own, the pages, the settings
+    std::array<List, 4> m_Lists; // the title's own, the pages, the settings, the keys
     std::optional<size_t> m_ShownList;
+    DialogView m_SizeDialog;
+    DialogView m_ButtonDialog;
+    PadView m_Pad;
+    tp::tanda::CompositionNode* m_pBrightness = nullptr;
+    bool m_bIsBrightnessOpen = false;
+    std::unique_ptr<tp::tanda::CompositionNode> m_KeyWindow; // that waits for a key
     std::optional<ui_colors::TextColor> m_Grey;
     ButtonHelp m_Help;
     WindowInfoWidget m_WindowWidget;

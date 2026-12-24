@@ -100,8 +100,8 @@ bool LargeMapScreen::CreatePicture(void)
     const std::string& Name = m_Texts.Get(pMap != nullptr ? pMap->m_NameText : kNoMapText);
     m_Font.SetText(*pName, "erea_txt", ExpandTextTags(Name)); // spelled so in the file
 
-    if (pMap != nullptr && (!IsThere(m_Packs[Pack_Place]) ||
-                            !m_Picture.Create(*pMap, *pPlace, *m_Packs[Pack_Place], *m_Packs[Pack_Icons], m_Font)))
+    if (pMap != nullptr && (!IsThere(m_Packs[Pack_Place]) || !m_Picture.Create(*pMap, m_Number, AreaPicture::Use::Large, *pPlace,
+                                                                               *m_Packs[Pack_Place], *m_Packs[Pack_Icons], m_Font)))
     {
         capgras::Log("the picture of the map number %d is missing", m_Number);
     }

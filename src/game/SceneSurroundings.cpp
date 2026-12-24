@@ -7,6 +7,7 @@
 #include "game/BgManager.h"
 #include "game/ScreenEffects.h"
 #include "game/StageEnvironmentManager.h"
+#include "game/SystemSettings.h"
 
 void SceneSurroundings::Update(tp::rs::System& Renderer, float DeltaSeconds)
 {
@@ -42,6 +43,19 @@ void SceneSurroundings::Update(tp::rs::System& Renderer, float DeltaSeconds)
     snow::ScreenEffects::GetInstance().Fill(Effects);
     Renderer.SetGradationMap(AppSceneEnvironmentManager::GetInstance().GetGradationMap());
     Effects.m_Measure = MakeLuminanceMeasure(Settings);
+
+    // What the player wants to see of it. In 0x14035A120 (read).
+    const SystemSettings::Picture& Wanted = SystemSettings::GetInstance().GetPicture();
+    Effects.m_UserGamma = Wanted.m_Gamma;
+    Effects.m_Taa.m_bEnabled = Wanted.m_bHasAntiAliasing;
+    Effects.m_Fxaa.m_bEnabled = Wanted.m_bHasAntiAliasing;
+    Effects.m_Ssao.m_bEnabled = Wanted.m_bHasAmbientOcclusion ? Effects.m_Ssao.m_bEnabled : 0;
+    Effects.m_Ssr.m_bEnabled = Wanted.m_bHasReflections ? Effects.m_Ssr.m_bEnabled : 0;
+
+    if (Wanted.m_Detail)
+    {
+        Renderer.SetLodOption(*Wanted.m_Detail);
+    }
 }
 
 void SceneSurroundings::SetLights(tp::rs::SceneLights& Lights, std::optional<float> Ev) const

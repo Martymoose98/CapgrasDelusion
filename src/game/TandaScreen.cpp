@@ -33,10 +33,17 @@ bool TandaScreen::OnInitialize(State)
             m_Packs.push_back({ pName, tp::fwk::ResourceManager::GetInstance().Load(pName) });
         }
 
+        if (const uint32_t Hash = GetPlaceHash())
+        {
+            m_Place = tp::fwk::ResourceManager::GetInstance().LoadByHash(Hash);
+        }
+
         SetGameHeld(HoldsGame());
     }
 
-    if (std::ranges::any_of(m_Packs, [](const Pack& One) { return One.m_Handle && One.m_Handle->IsLoading(); }))
+    const auto IsLoading = [](const Pack& One) { return One.m_Handle && One.m_Handle->IsLoading(); };
+
+    if (std::ranges::any_of(m_Packs, IsLoading) || (m_Place && m_Place->IsLoading()))
     {
         return false;
     }
@@ -80,6 +87,7 @@ bool TandaScreen::Create(void)
     m_Tools.m_pTitleIcon = FindPack(menu_parts::kTitleIconPackName);
     m_Tools.m_pWeapon = FindPack(WeaponPicture::kPart.m_PackName);
     m_Tools.m_pMapIcons = FindPack(AreaPicture::kIconPackName);
+    m_Tools.m_pPlace = m_Place && m_Place->IsReady() ? &*m_Place : nullptr;
 
     if (const tp::res::ResourcePack* const pHelp = FindPack(ButtonHelp::kPackName))
     {
@@ -115,6 +123,7 @@ bool TandaScreen::OnFinalize(void)
     m_Help.Clear();
     m_Renderer.Finalize();
     m_Packs.clear();
+    m_Place = {};
     m_bIsThere = false;
     m_bCloses = false; // or the next time would be over before its files are there
     m_bHasFailed = false;
@@ -190,6 +199,11 @@ void TandaScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
         Root->UpdateTree(Frame.m_DeltaSeconds);
     }
 
+    if (CompositionNode* const pWindow = GetWindow())
+    {
+        pWindow->UpdateTree(Frame.m_DeltaSeconds);
+    }
+
     m_Help.Update(Frame.m_DeltaSeconds);
 }
 
@@ -218,6 +232,11 @@ void TandaScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     if (const CompositionNode* const pHelp = m_Help.GetRoot())
     {
         m_Renderer.Add(*pHelp);
+    }
+
+    if (const CompositionNode* const pWindow = GetWindow())
+    {
+        m_Renderer.Add(*pWindow);
     }
 
     List.Reset();

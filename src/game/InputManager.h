@@ -47,6 +47,9 @@ public:
     void SetDecidesWithA(bool Value) noexcept { m_bDecidesWithA = Value; }
     bool DecidesWithA(void) const noexcept { return m_bDecidesWithA; }
 
+    /** @brief Whether the camera is on the left stick and walking on the right one, 0x1411FE0EE. For the game, not for menus. */
+    void SetExchangesSticks(bool Value) noexcept { m_bExchangesSticks = Value; }
+
     /** @brief 0x140075F30 (read). */
     const MenuInput& GetMenuInput(void) const noexcept { return m_MenuInput; }
 
@@ -119,6 +122,7 @@ private:
     bool m_bHoldsPointer = false;                                // 0x14443E48F
     PointerUse m_PointerUse = PointerUse::Game;                  // ours
     bool m_bDecidesWithA = true;
+    bool m_bExchangesSticks = false;
     InputBindings m_Bindings;
     MenuInput m_MenuInput;                                       // +0x13F8
     PlayerInput m_PlayerInput;

@@ -332,5 +332,6 @@ static constexpr Entry kDialog[] = { kSelect, kConfirm, kBack };
 static constexpr Entry kCount[] = { kSelect, kNumber, kConfirm, kBack };
 static constexpr Entry kScroll[] = { kSelect, kBack };
 static constexpr Entry kOnlyBack[] = { kBack };
+static constexpr Entry kPage[] = { kTurn, kBack };
 
 } // namespace book_help

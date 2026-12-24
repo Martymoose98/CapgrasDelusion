@@ -222,6 +222,24 @@ QuestTable::State QuestTable::GetState(int32_t Number) const noexcept
     return IsLost ? State::Lost : State::Running;
 }
 
+bool QuestTable::IsOffered(int32_t Number) const
+{
+    static constexpr int32_t kLastFlag = 0x7FF;
+    static constexpr int32_t kQuestOfOther = 47; // one that waits for another flag, too
+    static constexpr int32_t kOtherFlag = 2023;
+
+    const GameProgress& Progress = GameProgress::GetInstance();
+    const QuestRecord* const pRecord = Find(Number);
+
+    if (pRecord == nullptr || Number >= kFirstSnowQuest || Number == Progress.GetData().m_MediatedQuest || pRecord->m_OfferFlag < 0 ||
+        pRecord->m_OfferFlag > kLastFlag)
+    {
+        return false;
+    }
+
+    return IsOn(pRecord->m_OfferFlag, false) && (Number != kQuestOfOther || IsOn(kOtherFlag, false)) && GetState(Number) == State::NotBegun;
+}
+
 int32_t QuestTable::GetDoneShare(void) const noexcept
 {
     static constexpr int32_t kPercent = 100;

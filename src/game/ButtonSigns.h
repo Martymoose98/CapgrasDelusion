@@ -40,6 +40,18 @@ public:
     void SetSettings(const Settings& Value) noexcept;
     const Settings& GetSettings(void) const noexcept { return m_Settings; }
 
+    /** @brief A new player's, and the buttons of the ways to hold a pad that the game comes with, from the file. */
+    static constexpr size_t kLayoutCount = 7;
+
+    const Settings& GetUsualSettings(void) const noexcept { return m_Usual; }
+    const std::array<uint8_t, kActionCount>& GetLayout(size_t Layout) const noexcept
+    {
+        return Layout > 0 && Layout < kLayoutCount ? m_Layouts[Layout] : m_Usual.m_PadButtons;
+    }
+
+    /** @brief The number of a button of the pad, by the settings' number of the button. The table at 0x14008ED34 (read). */
+    static uint32_t GetSignOfButton(uint8_t Button) noexcept;
+
     /** @brief The name of the picture in the UI's common files; null for a number that means nothing. */
     const char* FindName(uint32_t Sign) const noexcept;
 
@@ -117,5 +129,6 @@ private:
 
     Settings m_Settings;
     Settings m_Usual = MakeUsual(); // until the files say what the usual ones are
+    std::array<std::array<uint8_t, kActionCount>, kLayoutCount> m_Layouts = {};
     bool m_bHasSettings = false;
 };

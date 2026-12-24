@@ -1,10 +1,14 @@
 #include "libtp/gx/GxCentral.h"
 
+#include <utility>
+
 #include "libtp/gx/ResMesh.h"
 #include "libtp/gx/ResTexture.h"
 
 namespace tp::gx
 {
+
+static constexpr uint32_t kWrap = 0;
 
 GxCentral& GxCentral::GetInstance(void)
 {
@@ -13,11 +17,20 @@ GxCentral& GxCentral::GetInstance(void)
     return s_Instance;
 }
 
+/** @brief A sampler that repeats the texture or ends with it. @param Anisotropy 0 for none */
+static rhi::SamplerDesc MakeSamplerDesc(bool IsLinear, uint32_t Address, uint32_t Anisotropy) noexcept
+{
+    rhi::SamplerDesc Desc;
+    Desc.m_bMinLinear = Desc.m_bMagLinear = Desc.m_bMipLinear = IsLinear ? 1u : 0u;
+    Desc.m_AddressU = Desc.m_AddressV = Desc.m_AddressW = Address;
+    Desc.m_MaxAnisotropy = Anisotropy;
+
+    return Desc;
+}
+
 void GxCentral::Initialize(rhi::Device& Device)
 {
-    static constexpr uint32_t kBestAnisotropy = 16; // the first of the five settings; the others are 8, 4, 2 and 2 (0x1403B3E30, read)
     static constexpr uint32_t kFixedAnisotropy = 2;
-    static constexpr uint32_t kWrap = 0;
     static constexpr uint32_t kClamp = 2;
     static constexpr uint32_t kBorder = 3;
     static constexpr uint32_t kLessEqual = 4;
@@ -28,14 +41,7 @@ void GxCentral::Initialize(rhi::Device& Device)
     m_pDevice = &Device;
 
     const auto Make = [&Device](bool IsLinear, uint32_t Address, uint32_t Anisotropy)
-    {
-        rhi::SamplerDesc Desc;
-        Desc.m_bMinLinear = Desc.m_bMagLinear = Desc.m_bMipLinear = IsLinear ? 1u : 0u;
-        Desc.m_AddressU = Desc.m_AddressV = Desc.m_AddressW = Address;
-        Desc.m_MaxAnisotropy = Anisotropy;
-
-        return Device.CreateSampler(Desc);
-    };
+    { return Device.CreateSampler(MakeSamplerDesc(IsLinear, Address, Anisotropy)); };
 
     const auto MakeShadow = [&Device](uint32_t CompareFunction, uint32_t BorderColor)
     {
@@ -56,7 +62,18 @@ void GxCentral::Initialize(rhi::Device& Device)
                    Make(true, kClamp, kFixedAnisotropy),
                    MakeShadow(kLessEqual, kWhite),
                    MakeShadow(kGreaterEqual, kBlack) };
-    m_TextureSampler = Make(true, kWrap, kBestAnisotropy);
+    m_TextureSampler = Make(true, kWrap, m_Anisotropy);
+}
+
+void GxCentral::SetAnisotropy(uint32_t Value)
+{
+    if (std::exchange(m_Anisotropy, Value) == Value || m_pDevice == nullptr || !m_TextureSampler)
+    {
+        return;
+    }
+
+    m_pDevice->WaitIdle(); // the last frame is replayed with the old one
+    m_TextureSampler->Initialize(*m_pDevice, MakeSamplerDesc(true, kWrap, Value));
 }
 
 const rhi::RefPtr<rhi::Sampler>& GxCentral::GetSampler(PassSampler Wanted) const noexcept

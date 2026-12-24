@@ -41,6 +41,13 @@ public:
     /** @brief "GxReadyToNextFrame": retail collects dead objects here and resizes when asked. 0x1407D40F0 (read). */
     void ReadyToNextFrame(void);
 
+    /** @brief Another size for the picture, from the next frame on. On the game's thread. 0x1407D42E0 (read). */
+    void RequestSize(uint32_t Width, uint32_t Height) noexcept
+    {
+        m_WantedWidth = Width;
+        m_WantedHeight = Height;
+    }
+
     /** @brief False in a program that draws nothing, like the tests. Ours. */
     bool HasDevice(void) const noexcept { return m_Device != nullptr; }
 
@@ -55,10 +62,14 @@ public:
     const rhi::DrawLump& GetLinearBackBufferTargets(void) const noexcept { return *m_LinearBackBufferTargets; }
 
 private:
+    void Resize(void);
+
     std::unique_ptr<rhi::Device> m_Device;
     rhi::RefPtr<rhi::Swapchain> m_Swapchain;
     rhi::RefPtr<rhi::DrawLump> m_BackBufferTargets;
     rhi::RefPtr<rhi::DrawLump> m_LinearBackBufferTargets;
+    uint32_t m_WantedWidth = 0; // +0x154; 0 when nobody has asked for another size
+    uint32_t m_WantedHeight = 0;
 };
 
 } // namespace tp::gx

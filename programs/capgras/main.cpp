@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <numbers>
@@ -48,8 +49,11 @@
 #include "game/LoadingScreen.h"
 #include "game/MapInfoWindow.h"
 #include "game/NameInputScreen.h"
+#include "game/OptionSettings.h"
 #include "game/OptionScreen.h"
 #include "game/PlayableManager.h"
+#include "game/LicenseScreen.h"
+#include "game/QuestMapScreen.h"
 #include "game/QuickMagicScreen.h"
 #include "game/RecordScreen.h"
 #include "game/SaveMenuScreen.h"
@@ -61,6 +65,7 @@
 #include "game/TaskSound.h"
 #include "game/TextInput.h"
 #include "game/TitleScreen.h"
+#include "game/TravelScreen.h"
 #include "game/TutorialScreen.h"
 #include "game/UIManager.h"
 #include "game/WhiteBookScreen.h"
@@ -191,6 +196,11 @@ static void ApplySettings(const Options& Chosen, const GameSaveDataManager& Save
     else
     {
         Settings->Reset(static_cast<uint32_t>(ChooseLanguage(Chosen, Saves)));
+    }
+
+    if (Chosen.m_bChoosesDetail)
+    {
+        SystemSettings::GetInstance().KeepDetail();
     }
 
     SystemSettings::GetInstance().Apply(*Settings);
@@ -334,6 +344,14 @@ protected:
             capgras::Log("no DLC: %s", Error.c_str());
         }
 
+        // A size that was chosen in the game's own program does not count here: ours would have changed its window by itself.
+        const SystemSaveData* const pSystem = GameSaveDataManager::GetInstance().GetSystemData();
+
+        if (pSystem != nullptr && pSystem->m_HasOwnWindow == OptionValue_OwnWindow)
+        {
+            SystemSettings::GetInstance().ApplyWindow(*pSystem);
+        }
+
         return true;
     }
 
@@ -370,6 +388,13 @@ protected:
         UIManager::GetInstance().Register(UIManager::Menu::Records, m_Record);
         UIManager::GetInstance().Register(UIManager::Menu::QuickMagic, m_QuickMagic);
         UIManager::GetInstance().Register(UIManager::Menu::Tutorials, m_Tutorials);
+        UIManager::GetInstance().Register(UIManager::Menu::Licences, m_Licences);
+        UIManager::GetInstance().Register(UIManager::Menu::Travel, m_Travel);
+        UIManager::GetInstance().Register(UIManager::Menu::DebolMap, m_QuestMap);
+        m_SavesOut.SetFadesOut();
+        UIManager::GetInstance().Register(UIManager::Menu::BookLost, m_BookOut);
+        UIManager::GetInstance().Register(UIManager::Menu::BookBack, m_BookIn);
+        UIManager::GetInstance().Register(UIManager::Menu::SaveLost, m_SavesOut);
 
         if (m_Options.m_bShowsSceneList)
         {
@@ -413,6 +438,29 @@ protected:
         if (!m_Tutorials.IsClosed())
         {
             return m_Tutorials.IsListening();
+        }
+
+        if (!m_Licences.IsClosed())
+        {
+            return m_Licences.IsListening();
+        }
+
+        if (!m_Travel.IsClosed())
+        {
+            return m_Travel.IsListening();
+        }
+
+        if (!m_QuestMap.IsClosed())
+        {
+            return m_QuestMap.IsListening();
+        }
+
+        for (const MenuScreen* const pScene : std::initializer_list<const MenuScreen*>{ &m_BookOut, &m_BookIn, &m_SavesOut })
+        {
+            if (!pScene->IsClosed())
+            {
+                return false; // the player only looks on
+            }
         }
 
         if (!m_SaveMenu.IsClosed())
@@ -738,6 +786,12 @@ private:
         m_Record.SetLanguage(Language);
         m_QuickMagic.SetLanguage(Language);
         m_Tutorials.SetLanguage(Language);
+        m_Licences.SetLanguage(Language);
+        m_Travel.SetLanguage(Language);
+        m_QuestMap.SetLanguage(Language);
+        m_BookOut.SetLanguage(Language);
+        m_BookIn.SetLanguage(Language);
+        m_SavesOut.SetLanguage(Language);
         m_OptionMenu.SetLanguage(Language);
     }
 
@@ -782,6 +836,12 @@ private:
     WhiteBookScreen m_Book{ InputManager::GetInstance() };
     RecordScreen m_Record{ InputManager::GetInstance() };
     QuickMagicScreen m_QuickMagic{ InputManager::GetInstance() };
+    LicenseScreen m_Licences{ InputManager::GetInstance() };
+    TravelScreen m_Travel{ InputManager::GetInstance() };
+    QuestMapScreen m_QuestMap{ InputManager::GetInstance() };
+    WhiteBookScreen m_BookOut{ InputManager::GetInstance(), WhiteBookScreen::Purpose::FadingOut };
+    WhiteBookScreen m_BookIn{ InputManager::GetInstance(), WhiteBookScreen::Purpose::FadingIn };
+    SaveMenuScreen m_SavesOut{ InputManager::GetInstance() };
     TutorialScreen m_Tutorials{ InputManager::GetInstance() };
     uint64_t m_DrawnLayers = 0;
     uint64_t m_ShownFrames = 0;

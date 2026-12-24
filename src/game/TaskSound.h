@@ -39,6 +39,9 @@ public:
     /** @brief A sound effect by its number, from nowhere. 0x1403CAA30 (read). CAudioMan has the ones that come from a place. */
     void PlaySe(uint32_t Number);
 
+    /** @brief The same by the name of its event. 0x1403CAD70 (read). */
+    void PlaySe(const char* Name);
+
     /** @brief The event of an effect's number; 0 without sound, and for a number that is not in the list. */
     uint32_t FindEffect(uint32_t Number) const { return m_bIsReady ? m_Numbers.FindEffect(Number) : 0; }
 

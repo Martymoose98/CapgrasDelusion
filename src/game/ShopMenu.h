@@ -73,6 +73,9 @@ public:
     virtual int32_t FindPlaceAt(float X, float Y) const = 0;
     virtual int32_t FindAnswerAt(float X, float Y) const = 0;
 
+    /** @brief The two arrows beside the count of the marked row: -1, 1, or 0 for neither. */
+    virtual int32_t FindCountArrowAt(float X, float Y) const = 0;
+
     /** @brief The button under the list, which is only there for the mouse. */
     virtual bool IsConfirmAt(float X, float Y) const = 0;
     virtual void PlaySe(ShopSound Sound) = 0;
@@ -84,7 +87,7 @@ public:
 
 /**
  * @brief The menu in which things are bought and sold, or weapons made better. Class name from RTTI (vtable 0x140BF59E0; 0x1404C0CB0 and
- * its states, read). Not built: the pointer on the arrows beside the count.
+ * its states, read).
  */
 class ShopMenuRootSequence
 {

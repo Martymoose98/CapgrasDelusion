@@ -85,7 +85,7 @@ void CTalkWindow::AddChoice(int32_t Text, int32_t Value)
     }
 }
 
-bool CTalkWindow::StartChoices(void)
+bool CTalkWindow::StartChoices(std::function<void(int32_t)> Answer)
 {
     static constexpr int32_t kNumber = -2; // ours: no file has it
     static constexpr size_t kFewestChoices = 2;
@@ -108,6 +108,7 @@ bool CTalkWindow::StartChoices(void)
     }
 
     m_Texts.Put(Record);
+    m_Answer = std::move(Answer);
 
     return Start(kNumber);
 }
@@ -184,6 +185,12 @@ void CTalkWindow::AnswerScript(int32_t Place)
 {
     if (Place >= 0 && static_cast<size_t>(Place) < m_Choices.size())
     {
+        if (m_Answer)
+        {
+            m_Answer(m_Choices[static_cast<size_t>(Place)].m_Value);
+            return;
+        }
+
         ScriptValues Arguments;
         Arguments.Add(m_Choices[static_cast<size_t>(Place)].m_Value);
         ScriptCallbacks::GetInstance().Request("SelectStringFlex", &Arguments);

@@ -50,6 +50,8 @@ enum OptionText : int32_t
     OptionText_Preset = 30063700,
     OptionText_Brightness = 30063400,
     OptionText_Resolution = 30063500,
+    OptionText_CameraStick = 1505000,
+    OptionText_Orbs = 1501700,
     OptionText_Apply = 30050900,
     OptionText_Defaults = 30051000,
 
@@ -59,6 +61,9 @@ enum OptionText : int32_t
 
 /** @brief What stands for on in the place of our own setting: a number that nobody else would leave there. */
 static constexpr int32_t OptionValue_StrikesAll = 0x5A;
+
+/** @brief The same for a size of the window that was chosen here, and does not come from the game's own file. */
+static constexpr uint8_t OptionValue_OwnWindow = 0x5B;
 
 /** @brief The text of a row that the game does not have, in English; null for all others. */
 const char* GetOwnOptionText(int32_t Number) noexcept;

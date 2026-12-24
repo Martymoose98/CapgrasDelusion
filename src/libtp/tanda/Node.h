@@ -162,9 +162,14 @@ public:
         m_pTexture = New.m_pTexture;
     }
 
+    /** @brief How much brighter than in the file: 1 for as it is. Ours. */
+    void SetLight(float Value) noexcept { m_Light = Value; }
+    float GetLight(void) const noexcept { return m_Light; }
+
 private:
     const Sprite* m_pSprite;
     const gx::ResTexture* m_pTexture;
+    float m_Light = 1.0f;
 };
 
 /** @brief A picture of which only what lies inside an outline is seen. Class name from RTTI (vtable 0x140CF0EE0). */

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <utility>
 
 #include "capgras/Log.h"
 #include "game/FlagPoints.h"
@@ -149,13 +150,119 @@ bool SaveMenuScreen::OnInitialize(State)
         Progress.SetFlag(GameProgress::Set::Snow, kToldFlag, true);
     }
 
-    m_Sequence = std::make_unique<SaveloadMenuRootSequence>(*this, m_Mode, Shown);
-    m_Sequence->Start();
+    if (m_bFadesOut)
+    {
+        BeginFading();
+    }
+    else
+    {
+        m_Sequence = std::make_unique<SaveloadMenuRootSequence>(*this, m_Mode, Shown);
+        m_Sequence->Start();
+    }
+
     m_Root->PlayMarker("open", true);
     m_Back->PlayMarker("open", true);
     m_Book->PlayMarker("down_open", true); // the lower half of the page (+0x80 of the widget)
 
     return true;
+}
+
+// ---- A scene ---------------------------------------------------------------------------------------------------------------------
+
+/** @brief 0x1404740E0 (read). */
+void SaveMenuScreen::BeginFading(void)
+{
+    static constexpr float kFirstWait = 0.5f; // seconds
+
+    for (int32_t Row = 0; Row < kRowCount; ++Row)
+    {
+        ShowRow(Row, GetFile(Row));
+        SetRowLook(Row, false, true);
+    }
+
+    m_FadeStep = FadeStep::Wait;
+    m_FadeRow = kRowCount;
+    m_FadeSeconds = kFirstWait;
+    PlaySe(SaveMenuSound::Open);
+}
+
+/** @brief 0x140474690 (read): from the last file to the first. The noise over the picture (event_flash_performance) is not built. */
+void SaveMenuScreen::UpdateFading(float DeltaSeconds)
+{
+    static constexpr float kFadeSeconds = 2.0f;
+    static constexpr float kSecondSoundAt = 0.6f; // before the end of that
+    static constexpr float kPauseSeconds = 0.2f;
+    static constexpr float kLastPauseSeconds = 0.1f;
+    static constexpr float kRestSeconds = 1.5f;
+
+    TaskSound& Sounds = TaskSound::GetInstance();
+    m_FadeSeconds -= DeltaSeconds;
+
+    if (m_FadeStep == FadeStep::Fades && m_FadeSeconds <= kSecondSoundAt && !std::exchange(m_bHasMarked, true))
+    {
+        Sounds.PlaySe("se_core_sys_disap_mark");
+    }
+
+    if (m_FadeStep == FadeStep::Closes)
+    {
+        m_FadeStep = IsGone() ? FadeStep::Gone : FadeStep::Closes;
+        return;
+    }
+
+    if (m_FadeSeconds >= 0.0f || m_FadeStep == FadeStep::Gone)
+    {
+        return;
+    }
+
+    switch (m_FadeStep)
+    {
+    case FadeStep::Wait:
+        m_Root->FindComposition(kMenuLayer)->PlayMarker("delete", true); // the lines and headings go meanwhile
+        [[fallthrough]];
+
+    case FadeStep::Pause:
+    {
+        if (m_FadeRow == 0)
+        {
+            Sounds.PlaySe("se_core_sys_disap_title");
+            m_FadeStep = FadeStep::Rest;
+            m_FadeSeconds = kRestSeconds;
+            break;
+        }
+
+        CompositionNode* const pDetail = m_Rows[--m_FadeRow]->FindComposition(kDetailLayer);
+
+        for (const char* const pPaperLayer : kPaperLayers)
+        {
+            if (CompositionNode* const pPaper = pDetail->FindComposition(pPaperLayer); pPaper != nullptr && pPaper->IsVisible())
+            {
+                pPaper->PlayMarker("delete", true);
+            }
+        }
+
+        pDetail->PlayMarker("delete", true);
+        Sounds.PlaySe("se_core_sys_disap_title");
+        m_bHasMarked = false;
+        m_FadeStep = FadeStep::Fades;
+        m_FadeSeconds = kFadeSeconds;
+        break;
+    }
+
+    case FadeStep::Fades:
+        m_Rows[m_FadeRow]->SetVisible(false);
+        m_FadeStep = FadeStep::Pause;
+        m_FadeSeconds = m_FadeRow > 0 ? kPauseSeconds : kLastPauseSeconds;
+        break;
+
+    case FadeStep::Rest:
+        Sounds.PlaySe("se_core_sys_dend_wsh");
+        Close();
+        m_FadeStep = FadeStep::Closes;
+        break;
+
+    default:
+        break;
+    }
 }
 
 bool SaveMenuScreen::CreatePicture(void)
@@ -484,7 +591,7 @@ bool SaveMenuScreen::IsListening(void) const noexcept
 
 void SaveMenuScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
 {
-    if (m_bHasFailed || !m_Sequence)
+    if (m_bHasFailed || !m_Root)
     {
         return;
     }
@@ -492,7 +599,15 @@ void SaveMenuScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     // The message is asked first: what closes it shall not count for the menu in the same frame.
     const bool WasOpen = m_Message.IsOpen();
     m_Message.Update(m_bIsMessageAnswered ? m_Input.GetMenuInput() : MenuInput(), Frame.m_DeltaSeconds);
-    m_Sequence->Update(WasOpen ? MenuInput() : m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
+
+    if (m_Sequence)
+    {
+        m_Sequence->Update(WasOpen ? MenuInput() : m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
+    }
+    else
+    {
+        UpdateFading(Frame.m_DeltaSeconds);
+    }
 
     m_Back->UpdateTree(Frame.m_DeltaSeconds);
     m_Book->UpdateTree(Frame.m_DeltaSeconds);

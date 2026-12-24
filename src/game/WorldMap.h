@@ -11,7 +11,7 @@
 /**
  * @brief The map of the world with its signs, a composition that two menus have: the book and the one for travelling. 0x14052C9A0,
  * 0x1404F9590 and 0x1405251B0 (read in part). The player's sign goes by the table of the places; retail also moves it with the way inside a
- * place (0x1403B7C70, not built). Not built: who has a quest to give.
+ * place (0x1403B7C70, not built).
  */
 class WorldMap
 {
@@ -32,6 +32,12 @@ public:
     static bool KnowsPorts(void);
     static bool KnowsWells(void);
 
+    /** @brief The sign for who has a quest to give, seen from the corner of the map. 0x140527A00 with 3 (read). */
+    void ShowClient(const tp::tanda::Vector2& Place);
+
+    /** @brief The sign for where the story goes on, in the same way. */
+    void ShowGoal(const tp::tanda::Vector2& Place);
+
     /** @brief Makes one of the signs pulse, or none. */
     void Choose(int32_t Sign);
 
@@ -41,6 +47,7 @@ public:
 private:
     static constexpr size_t kAreas = 9;
 
+    void Put(tp::tanda::CompositionNode& Sign, const tp::tanda::Vector2& Place) const;
     tp::tanda::CompositionNode* Attach(const char* Layer, const char* Composition) const;
 
     tp::tanda::CompositionNode* m_pMap = nullptr;

@@ -307,7 +307,7 @@ void RenderProcessDefault::AddSprite(const tp::tanda::SpriteNode& Node)
         Corner.m_Position[1] = Position.m_Y;
         Corner.m_TexCoord[0] = IsRight ? Source.m_Right : Source.m_Left;
         Corner.m_TexCoord[1] = IsBottom ? Source.m_Bottom : Source.m_Top;
-        std::fill_n(Corner.m_Color, 3, 1.0f);
+        std::fill_n(Corner.m_Color, 3, Node.GetLight());
         Corner.m_Color[3] = Node.GetOpacity();
     }
 

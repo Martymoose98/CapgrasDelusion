@@ -159,8 +159,32 @@ void WorldMap::Show(void)
 
     if (Player)
     {
-        const Vector2 Middle = { m_pMap->GetSize().m_X / 2.0f, m_pMap->GetSize().m_Y / 2.0f };
-        m_pPlayer->SetOffset({ Player->m_X - Middle.m_X, Player->m_Y - Middle.m_Y });
+        Put(*m_pPlayer, *Player);
+    }
+}
+
+/** @brief Signs begin in the middle. */
+void WorldMap::Put(CompositionNode& Sign, const Vector2& Place) const
+{
+    Sign.SetOffset({ Place.m_X - m_pMap->GetSize().m_X / 2.0f, Place.m_Y - m_pMap->GetSize().m_Y / 2.0f });
+}
+
+void WorldMap::ShowClient(const Vector2& Place)
+{
+    if (CompositionNode* const pClient = m_pMap != nullptr ? m_pMap->FindComposition("post_icon") : nullptr)
+    {
+        pClient->SetVisible(true);
+        Put(*pClient, Place);
+    }
+}
+
+void WorldMap::ShowGoal(const Vector2& Place)
+{
+    SetVisible(m_pGoal, true);
+
+    if (m_pGoal != nullptr)
+    {
+        Put(*m_pGoal, Place);
     }
 }
 
@@ -202,6 +226,8 @@ void WorldMap::Choose(int32_t Sign)
     };
 
     Mark(m_pPlayer, "player_a_choice", Sign == MapSign_Player);
+    Mark(m_pGoal, "target_choice", Sign == MapSign_Goal);
+    Mark(m_pMap != nullptr ? m_pMap->FindComposition("post_icon") : nullptr, "post_choice", Sign == MapSign_Client);
 
     for (CompositionNode* const pPlace : m_SavePoints)
     {

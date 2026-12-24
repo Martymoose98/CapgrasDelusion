@@ -516,14 +516,14 @@ In C++: `src/libtp/rs/DynamicResolution.*`, `src/libtp/gx/DepthUpsamplePass.*`, 
   (nothing sets it), 8 the lamps' light from a texture (never), 16 the sun has shadows, 32 there is a sky light, 64 there is a sun. The sun
   of a stage: colour +4, lux +20, and two angles, from straight up +24 and round it +28; its light goes to
   (sin a cos b, -cos a, sin a sin b) (0x140072670).
-- **The sun's shadows** (read: `PassShadow` 0x1408b48e0, 0x140897480, 0x140898390, 0x140897b50; `PassShadowBlur` 0x1408c81f0, 0x1408c8710). What
-  the camera sees is cut into up to four parts: at given distances, or between even steps and even ratios (`even * (1 - r) + ratio * r`). Each
-  part gets a map of 2048 x 2048 with 16 bits, in which 1 is next to the sun. A map covers what is in both the part and the box round the
-  scene, both seen from the sun; it moves in steps of 7 pixels and has only sizes of 1/512, so that edges do not swim. The depth of every map
-  reaches over the whole scene. A full-screen pass then writes how much sun a pixel gets and its depth, and a compute shader smooths that
-  where a stage asks for it. Compared with retail's own code on 1,500 random cases (measured): the same parts are used, the matrices agree
-  but for about 8 % that lie one step apart. With numbers that round better these are 0.2 %, so it is rounding: retail works out the corners
-  from the inverse projection in floats, with a near plane at 5 cm.
+- **The sun's shadows** (read: `PassShadow` 0x1408b48e0, 0x140897480, 0x140898390, 0x140897b50; `PassShadowBlur` 0x1408c81f0, 0x1408c8710).
+  What the camera sees is cut into up to four parts: at given distances, or between even steps and even ratios (`even * (1 - r) + ratio *
+  r`). Each part gets a map of 2048 x 2048 (4096 and 1024 are the other two settings of the options) with 16 bits, in which 1 is next to the
+  sun. A map covers what is in both the part and the box round the scene, both seen from the sun; it moves in steps of 7 pixels and has only
+  sizes of 1/512, so that edges do not swim. The depth of every map reaches over the whole scene. A full-screen pass then writes how much
+  sun a pixel gets and its depth, and a compute shader smooths that where a stage asks for it. Compared with retail's own code on 1,500
+  random cases (measured): the same parts are used, the matrices agree but for about 8 % that lie one step apart. With numbers that round
+  better these are 0.2 %, so it is rounding: retail works out the corners from the inverse projection in floats, with a near plane at 5 cm.
 - **The bounced light in the G-buffer pass** (read: 0x1408a40f0, which sets it for every mesh, and the shaders). A mesh with an entry of its own
   in the level's `.uvlmap` gets the switch `TPSVAR_ENABLE_LIGHTMAP` (0x140046390), a vertex buffer more with its places in the lightmap, and
   the six numbers that move them there. The pass asks for `texIrradiance` and `texDirection` by the mesh's GUID (0x140712c90) and gives it
@@ -931,7 +931,7 @@ A bare address is a caller for which no class was found.
   `QuickMagicEditSequence` and `KaineTutorialSequence` set) the glitch has upper limits, +1208 to +1224, which the Lua
   commands `_SetInMenuGlitch...PowerMax` set (0x1406FC3D0 to 0x1406FC490).
 - +1229 and +1230 are the options for the dark corners and the mirrored light: with one at 0 a stage's settings do not count (0x14035ACDD, 0x14035AD71).
-  0x1403B3E30 and the option menu (0x140494D20) set them, and +1228, which 0x14035A120 does not read.
+  0x1403B3E30 and the option menu (0x140494D20) set them, and +1228, which 0x14035A120 does not read: that one is for the smooth edges.
 - **Built** are the four blurs, the soft picture and less colour. `ScreenEffects` stands where the object does (the name is ours). Those who ask in ours: the command
   149, the scenes of the story, the three Lua commands for blurs, the small scenes along a path, and the player with less than 30 % of their life left. For that
   `ui_crisis_param` says that the camera shakes, that time stops for a moment, that the last pictures shine through, and that the colours go down to three quarters.
@@ -947,7 +947,7 @@ A bare address is a caller for which no class was found.
 
 ## 10. Retail's own faults, kept
 
-Ours does the same, so that the pictures are the same. When options are built, these are the places to look at.
+Ours does the same, so that the pictures are the same.
 
 | Where | What is wrong | When it shows |
 |---|---|---|

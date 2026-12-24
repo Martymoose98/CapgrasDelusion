@@ -694,6 +694,7 @@ add_library(game STATIC
     src/game/AppSceneEnvironmentManager.cpp
     src/game/AppSceneEnvironmentManager.h
     src/game/AreaMaps.cpp
+    src/game/MapSigns.cpp
     src/game/AreaMaps.h
     src/game/AreaPicture.cpp
     src/game/AreaPicture.h
@@ -1025,6 +1026,8 @@ add_library(game STATIC
     src/game/OptionList.h
     src/game/OptionMenu.cpp
     src/game/OptionMenu.h
+    src/game/OptionOverlay.cpp
+    src/game/OptionOverlay.h
     src/game/OptionScreen.cpp
     src/game/OptionScreen.h
     src/game/OptionSettings.cpp
@@ -1271,6 +1274,12 @@ add_library(game STATIC
     src/game/HomePages.h
     src/game/QuickMagicScreen.cpp
     src/game/QuickMagicScreen.h
+    src/game/LicenseScreen.cpp
+    src/game/LicenseScreen.h
+    src/game/QuestMapScreen.cpp
+    src/game/QuestMapScreen.h
+    src/game/TravelScreen.cpp
+    src/game/TravelScreen.h
     src/game/RecordScreen.cpp
     src/game/RecordScreen.h
     src/game/TutorialScreen.cpp

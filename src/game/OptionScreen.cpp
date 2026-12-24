@@ -1,11 +1,14 @@
 #include "game/OptionScreen.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <iterator>
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/ButtonSigns.h"
 #include "game/GameProgress.h"
 #include "game/MenuParts.h"
 #include "game/SystemSettings.h"
@@ -50,6 +53,7 @@ enum ListNumber : size_t
     ListNumber_First, // only from the title
     ListNumber_Pages,
     ListNumber_Settings,
+    ListNumber_Keys, // behind the controls; from the title in the same place as the settings
 };
 
 /** @brief What is different between the title's menu and the one from the home. */
@@ -79,7 +83,19 @@ struct OptionScreen::Look
     menu_parts::Part m_RightPart;
     menu_parts::Part m_UpPart;
     menu_parts::Part m_DownPart;
-    Place m_Lists[3];
+    const char* m_NoticeIcon;
+    menu_parts::Part m_NoticePart;
+    const char* m_SizeDialog; // in the page of the settings
+    const char* m_SizeLine;   // behind its chosen row
+    const char* m_PadPage;
+    const char* m_PadList;    // with a letter behind it: l, m or r
+    const char* m_PadText;    // in its rows
+    const char* m_PadTemplate;
+    const char* m_PadHeading;
+    const char* m_PadPicture;
+    const char* m_OtherPad;   // of another maker
+    const char* m_PadDialog;
+    Place m_Lists[4];
 };
 
 const OptionScreen::Look& OptionScreen::GetLook(bool IsFromHome) noexcept
@@ -102,8 +118,21 @@ const OptionScreen::Look& OptionScreen::GetLook(bool IsFromHome) noexcept
                                      menu_parts::kBlackArrowRight,
                                      menu_parts::kBlackArrowUp,
                                      menu_parts::kBlackArrowDown,
+                                     "notice_icon_b",
+                                     menu_parts::kNoticeBlack,
+                                     "menu_dialog_list",
+                                     "decision_menu_line",
+                                     "key_config_menu",
+                                     "key_menu_list_",
+                                     "txt_01",
+                                     "key_menu_select_side_txt",
+                                     "title_txt_01",
+                                     "img_con_xbox_b",
+                                     "img_con_ps_b",
+                                     "dialog_list",
                                      { { kPage, "menu_select_list_01", "menu_select_txt_", "title_txt_01", "decision_menu_line" },
                                        { kPage, "menu_select_list_02", "menu_select_txt_", "title_txt_02", "decision_menu_line" },
+                                       { kPage, kSettingList, kSettingRows, "title_txt_02", "decision_talk_line" },
                                        { kPage, kSettingList, kSettingRows, "title_txt_02", "decision_talk_line" } } };
 
     static constexpr Look kHome = { "system_option",
@@ -121,9 +150,22 @@ const OptionScreen::Look& OptionScreen::GetLook(bool IsFromHome) noexcept
                                     menu_parts::kArrowRight,
                                     menu_parts::kArrowUp,
                                     menu_parts::kArrowDown,
+                                    "notice_icon_w",
+                                    menu_parts::kNoticeWhite,
+                                    "system_dialog_list",
+                                    "decision_talk_line",
+                                    "key_config",
+                                    "key_system_list_",
+                                    "txt",
+                                    "key_system_select_side_txt",
+                                    "title_w_txt_01",
+                                    "img_con_xbox_w",
+                                    "img_con_ps_w",
+                                    "key_system_dialog_list",
                                     { { "setting", kSettingList, kSettingRows, "title_w_txt_01", "decision_menu_line" },
                                       { "setting", kSettingList, kSettingRows, "title_w_txt_01", "decision_menu_line" },
-                                      { "op_category", kSettingList, kSettingRows, "title_w_txt_01", "decision_menu_line" } } };
+                                      { "op_category", kSettingList, kSettingRows, "title_w_txt_01", "decision_menu_line" },
+                                      { "op_list", kSettingList, kSettingRows, "title_w_txt_01", "decision_menu_line" } } };
 
     return IsFromHome ? kHome : kTitle;
 }
@@ -161,12 +203,24 @@ static OptionProgress FindProgress(const SystemSaveData& Settings)
     static constexpr int32_t kSecondHalfFlag = 44;
     static constexpr int32_t kLaterFlag = 406; // bit 22 of the seventh word
     static constexpr uint32_t kFirstEndings = 0x7;
+    static constexpr uint32_t kFirstEnding = 0x1;
+    static constexpr uint32_t kWithoutSaves = 0x8;  // the one that takes them away
+    static constexpr uint32_t kLastEnding = 0x20;
 
     GameProgress& Progress = GameProgress::GetInstance();
     OptionProgress Found;
     Found.m_bHasWeaponKinds =
         Progress.IsFlagOn(GameProgress::Set::Game, kSecondHalfFlag) || Progress.IsFlagOn(GameProgress::Set::Game, kLaterFlag);
     Found.m_bHasEnding = (Settings.m_Endings & kFirstEndings) != 0;
+    Found.m_bHasGreeting = (Settings.m_Endings & kLastEnding) != 0;
+
+    // 0x140498A80 (read): after the first ending they are always there, else once there is something to choose.
+    const auto& Has = Settings.m_HasClothes;
+    const bool HasOfDlc = Has[Clothes_Android] != 0 && Has[Clothes_OtherAndroid] != 0;
+    const bool HasOther = Has[Clothes_Kabuki] != 0 || Has[Clothes_Samurai] != 0 || HasOfDlc;
+    Found.m_bHasClothes = (Settings.m_Endings & kWithoutSaves) != 0  ? HasOther
+                          : (Settings.m_Endings & kFirstEnding) != 0 ? true
+                                                                     : HasOfDlc;
 
     return Found;
 }
@@ -195,7 +249,8 @@ bool OptionScreen::OnInitialize(State)
                                                 menu_parts::kArrowPackName,
                                                 menu_parts::kCheckPackName,
                                                 menu_parts::kIconPackName,
-                                                menu_parts::kTitleIconPackName };
+                                                menu_parts::kTitleIconPackName,
+                                                menu_parts::kNoticePackName };
 
         std::transform(std::begin(Names), std::end(Names), m_Packs.begin(),
                        [](const char* pName) { return tp::fwk::ResourceManager::GetInstance().Load(pName); });
@@ -216,6 +271,7 @@ bool OptionScreen::OnInitialize(State)
     }
 
     m_Help.Show(kHelp);
+    SystemSettings::FillButtons(GameSaveDataManager::GetInstance().ChangeSettings(static_cast<uint32_t>(m_Language)));
     m_Sequence = std::make_unique<OptionMenuRootSequence>(*this, m_bIsFromHome, FindProgress(GetSettings()));
     m_Sequence->Start();
 
@@ -245,7 +301,7 @@ bool OptionScreen::FindList(size_t Number)
         return false;
     }
 
-    // From the home the first two are the same one.
+    // From the home the first two are the same one, from the title the last two.
     if (Number > 0 && Found.m_pList == m_Lists[Number - 1].m_pList)
     {
         Found = m_Lists[Number - 1];
@@ -276,9 +332,114 @@ bool OptionScreen::FindList(size_t Number)
         New.m_pIndentedLine =
             menu_parts::Attach(*pNode, (std::string("ind_") + Place.m_Line).c_str(), *m_Packs[Pack_Line], Chosen.m_LinePart);
         New.m_pIcon = menu_parts::Attach(*pNode, "menu_icon", *m_Packs[Pack_Icon], menu_parts::kIcon);
+
+        if (CompositionNode* const pNotice = menu_parts::Attach(*pNode, Chosen.m_NoticeIcon, *m_Packs[Pack_Notice], Chosen.m_NoticePart))
+        {
+            pNotice->PlayMarker("show");
+        }
     }
 
     SetLayerShown(*Found.m_pList, GetRowLayer(Place.m_RowPrefix, kRows).c_str(), false); // only while the list glides, which ours does not
+
+    return true;
+}
+
+/** @brief The rows of a small list, with the line behind the chosen one. */
+bool OptionScreen::FindDialog(DialogView& Found, const char* PageName, const char* DialogName, const char* RowPrefix, const char* LineLayer)
+{
+    const CompositionNode* const pPage = m_Root->FindComposition(PageName);
+    Found.m_pNode = pPage != nullptr ? pPage->FindComposition(DialogName) : nullptr;
+    const CompositionNode* const pList = Found.m_pNode != nullptr ? Found.m_pNode->FindComposition("scroll_list") : nullptr;
+
+    if (pList == nullptr)
+    {
+        return false;
+    }
+
+    for (size_t Row = 0; Row < Found.m_Rows.size(); ++Row)
+    {
+        CompositionNode* const pNode = pList->FindComposition(GetRowLayer(RowPrefix, Row).c_str());
+
+        if (pNode == nullptr)
+        {
+            return false;
+        }
+
+        if (CompositionNode* const pCheck = menu_parts::Attach(*pNode, "check_icon", *m_Packs[Pack_Check], menu_parts::kCheck))
+        {
+            pCheck->PlayMarker("show");
+        }
+
+        Found.m_Rows[Row] = { pNode, menu_parts::Attach(*pNode, LineLayer, *m_Packs[Pack_Line], GetLook(m_bIsFromHome).m_LinePart) };
+    }
+
+    // Behind them the file has two more, for a list that glides, which ours does not.
+    for (const size_t Row : { Found.m_Rows.size(), Found.m_Rows.size() + 1 })
+    {
+        SetLayerShown(*pList, GetRowLayer(RowPrefix, Row).c_str(), false);
+    }
+
+    Found.m_pNode->SetVisible(false);
+
+    return true;
+}
+
+/** @brief The page with the pad, its three lists and its small one. 0x140486710 and 0x140487C50 (read) say what is where. */
+bool OptionScreen::FindPad(void)
+{
+    static constexpr const char* kLetters[OptionPadPage::kColumns] = { "l", "m", "r" };
+    static constexpr const char* kStrayLines[] = { "decision_menu_line", "decision_talk_line" };
+
+    const Look& Chosen = GetLook(m_bIsFromHome);
+    m_Pad.m_pPage = m_Root->FindComposition(Chosen.m_PadPage);
+
+    if (m_Pad.m_pPage == nullptr || !FindDialog(m_ButtonDialog, Chosen.m_PadPage, Chosen.m_PadDialog, "key_", "decision_menu_line"))
+    {
+        return false;
+    }
+
+    m_ButtonDialog.m_TextLayer = Chosen.m_PadText;
+
+    for (size_t Column = 0; Column < m_Pad.m_Lists.size(); ++Column)
+    {
+        const std::string Letter = kLetters[Column];
+        CompositionNode* const pList = m_Pad.m_pPage->FindComposition((Chosen.m_PadList + Letter).c_str());
+        m_Pad.m_Lists[Column] = pList;
+
+        for (size_t Row = 0; pList != nullptr && Row < OptionPadPage::kRows; ++Row)
+        {
+            CompositionNode* const pNode = pList->FindComposition(GetRowLayer(("key_" + Letter + "_").c_str(), Row).c_str());
+
+            if (pNode != nullptr)
+            {
+                SetLayerShown(*pNode, Chosen.m_NoticeIcon, false);
+                m_Pad.m_Rows[Column][Row] = { pNode,
+                                              menu_parts::Attach(*pNode, "decision_menu_line", *m_Packs[Pack_Line], Chosen.m_LinePart) };
+            }
+        }
+    }
+
+    for (const char* pLayer : kStrayLines)
+    {
+        SetLayerShown(*m_Pad.m_pPage, pLayer, false);
+    }
+
+    SetLayerShown(*m_Pad.m_pPage, Chosen.m_OtherPad, false);
+    m_Pad.m_pTemplate = m_Pad.m_pPage->FindComposition(Chosen.m_PadTemplate);
+
+    if (m_Pad.m_pTemplate != nullptr)
+    {
+        menu_parts::Attach(*m_Pad.m_pTemplate, Chosen.m_LeftArrow, *m_Packs[Pack_Arrow], Chosen.m_LeftPart);
+        menu_parts::Attach(*m_Pad.m_pTemplate, Chosen.m_RightArrow, *m_Packs[Pack_Arrow], Chosen.m_RightPart);
+    }
+
+    if (const CompositionNode* const pHeading = m_Pad.m_pPage->FindComposition(Chosen.m_PadHeading))
+    {
+        if (CompositionNode* const pIcon = menu_parts::Attach(*pHeading, "title_icon", *m_Packs[Pack_TitleIcon], menu_parts::kTitleIcon))
+        {
+            pIcon->PlayMarker("active");
+        }
+    }
 
     return true;
 }
@@ -354,7 +515,6 @@ bool OptionScreen::UpdateLanguage(void)
 bool OptionScreen::CreatePicture(void)
 {
     static constexpr uint32_t kListMemorySize = 0x100000;
-    static constexpr const char* kUnusedLayers[] = { "system_dialog_list", "menu_dialog_list" };
     static constexpr const char* kOtherPages[] = { "brightness", "key_config", "key_config_menu", "op_list" };
     static constexpr const char* kHeadings[] = { "title_txt_01", "title_txt_02" };
 
@@ -405,11 +565,6 @@ bool OptionScreen::CreatePicture(void)
         menu_parts::Attach(Page, Chosen.m_UpArrow, *m_Packs[Pack_Arrow], Chosen.m_UpPart);
         menu_parts::Attach(Page, Chosen.m_DownArrow, *m_Packs[Pack_Arrow], Chosen.m_DownPart);
 
-        for (const char* pLayer : kUnusedLayers)
-        {
-            SetLayerShown(Page, pLayer, false);
-        }
-
         for (const char* pLayer : kHeadings)
         {
             const CompositionNode* const pHeading = Page.FindComposition(pLayer);
@@ -426,6 +581,30 @@ bool OptionScreen::CreatePicture(void)
             }
         }
     }
+
+    // Each page has a small list, but only the settings use theirs.
+    for (const List& Any : m_Lists)
+    {
+        SetLayerShown(*Any.m_pPage, Chosen.m_SizeDialog, false);
+    }
+
+    const Look::Place& Settings = Chosen.m_Lists[ListNumber_Settings];
+
+    if (!FindDialog(m_SizeDialog, Settings.m_Page, Chosen.m_SizeDialog, "menu_", Chosen.m_SizeLine) || !FindPad())
+    {
+        return false;
+    }
+
+    m_SizeDialog.m_TextLayer = "txt_01";
+    m_pBrightness = m_Root->FindComposition("brightness");
+
+    if (m_pBrightness == nullptr)
+    {
+        return false;
+    }
+
+    menu_parts::Attach(*m_pBrightness, "arrow_outline_left", *m_Packs[Pack_Arrow], menu_parts::kArrowLeft);
+    menu_parts::Attach(*m_pBrightness, "arrow_outline_right", *m_Packs[Pack_Arrow], menu_parts::kArrowRight);
 
     m_Help.Create(*m_Packs[Pack_Help], m_Font, m_Texts);
     SetWindowFiles();
@@ -452,6 +631,12 @@ bool OptionScreen::OnFinalize(void)
     m_Window.Reset();
     m_WindowWidget.HideWindow();
     m_Lists = {};
+    m_SizeDialog = {};
+    m_ButtonDialog = {};
+    m_Pad = {};
+    m_pBrightness = nullptr;
+    m_bIsBrightnessOpen = false;
+    m_KeyWindow.reset();
     m_ShownList.reset();
     m_Help.Clear();
     m_Root.reset();
@@ -540,13 +725,30 @@ static int32_t GetHeading(const OptionView::Page& Shown) noexcept
     static constexpr int32_t kPages = 30050000;
     static constexpr int32_t kHowToChange = 6700100;
     static constexpr int32_t kDifficulty = 6700400;
+    static constexpr int32_t kWhichAction = 30079800;
+    static constexpr int32_t kWhichCredits = 1504400;
+
+    if (Shown.m_bIsKeys)
+    {
+        return kWhichAction; // inferred: the text is there, and nothing that was read uses it
+    }
 
     if (Shown.m_bIsFirst)
     {
         return kFirst;
     }
 
-    return Shown.m_Which == OptionPage::Settings ? kPages : Shown.m_Which == OptionPage::Difficulty ? kDifficulty : kHowToChange;
+    switch (Shown.m_Which)
+    {
+    case OptionPage::Settings:
+        return kPages;
+    case OptionPage::Difficulty:
+        return kDifficulty;
+    case OptionPage::Credits:
+        return kWhichCredits;
+    default:
+        return kHowToChange;
+    }
 }
 
 /**
@@ -569,6 +771,12 @@ void OptionScreen::Turn(size_t Number)
     {
         m_Root->PlayMarker("open", true);
     }
+    else if (m_bIsFromHome && (Number == ListNumber_Keys || Before == ListNumber_Keys))
+    {
+        SetLayerShown(*m_Root, "op_list", true);
+        SetLayerShown(*m_Root, GetLook(m_bIsFromHome).m_PadPage, false);
+        m_Root->PlayMarker(Number == ListNumber_Keys ? "list_open" : "list_close", true);
+    }
     else if (m_bIsFromHome)
     {
         m_Root->PlayMarker(Number == ListNumber_Settings ? "cate_open" : "cate_close", true);
@@ -588,19 +796,22 @@ void OptionScreen::Turn(size_t Number)
     if (!m_bIsFromHome && IsBelow)
     {
         m_Lists[ListNumber_Pages].m_pList->SetVisible(Number == ListNumber_Pages);
-        m_Lists[ListNumber_Settings].m_pList->SetVisible(Number == ListNumber_Settings);
+        m_Lists[ListNumber_Settings].m_pList->SetVisible(Number == ListNumber_Settings || Number == ListNumber_Keys);
     }
 
+    SetHelpShown(true);
+}
+
+/** @brief The line below: 0x14049F520 and 0x14049F610 (read) close it for the pages that have no room for it. */
+void OptionScreen::SetHelpShown(bool IsShown) const
+{
     if (CompositionNode* const pHelp = m_Root->FindComposition(GetLook(m_bIsFromHome).m_Help))
     {
-        pHelp->PlayMarker("open", true);
+        pHelp->PlayMarker(IsShown ? "open" : "close", true);
     }
 }
 
-/**
- * @brief Only beside a list that has more rows than are seen. The bar is as long as the share of them, 0x140467A20 (read): the time of its
- * composition says how far down its end is. How far down it begins is inferred.
- */
+/** @brief Only beside a list that has more rows than are seen. */
 void OptionScreen::ShowScrollBar(const List& Shown, size_t First, size_t Count) const
 {
     static constexpr const char* kBar = "scroll_bar";
@@ -625,20 +836,20 @@ void OptionScreen::ShowScrollBar(const List& Shown, size_t First, size_t Count) 
         return;
     }
 
-    SetLayerShown(*pBar, Chosen.m_OtherScrollBase, false);
-    pBar->SetTimeShare(static_cast<float>(kRows) / static_cast<float>(Count));
+    SetScrollBar(*pBar, First, kRows, Count);
+}
 
-    if (NodeBase* const pMoved = pBar->Find("bar"))
-    {
-        pMoved->SetOffset({ 0.0f, pBar->GetSize().m_Y * static_cast<float>(First) / static_cast<float>(Count) });
-    }
+void OptionScreen::SetScrollBar(CompositionNode& Bar, size_t First, size_t Shown, size_t Count) const
+{
+    SetLayerShown(Bar, GetLook(m_bIsFromHome).m_OtherScrollBase, false);
+    menu_parts::MoveScrollBar(Bar, First, Shown, Count);
 }
 
 void OptionScreen::ShowPage(const Page& Shown)
 {
     const Look& Chosen = GetLook(m_bIsFromHome);
     const size_t Below = Shown.m_Which == OptionPage::Settings ? ListNumber_Pages : ListNumber_Settings;
-    const size_t Number = Shown.m_bIsFirst ? ListNumber_First : Below;
+    const size_t Number = Shown.m_bIsFirst ? ListNumber_First : Shown.m_bIsKeys ? ListNumber_Keys : Below;
     const Look::Place& Place = Chosen.m_Lists[Number];
     const List& Rows = m_Lists[Number];
     const size_t First = static_cast<size_t>(Shown.m_FirstRow);
@@ -685,7 +896,7 @@ void OptionScreen::SetRowText(const CompositionNode& Place, const char* Layer, c
 
 void OptionScreen::ShowRow(const List::Row& Place, const OptionRow* pRow, bool IsChosen) const
 {
-    static constexpr const char* kNeverShown[] = { "notice_icon_b", "notice_icon_w", "new_icon" };
+    static constexpr const char* kIcons[] = { "notice_icon_b", "notice_icon_w", "new_icon" };
 
     const Look& Chosen = GetLook(m_bIsFromHome);
     const bool IsThere = pRow != nullptr && pRow->m_Kind != OptionSettingItemListParam::Kind::Space;
@@ -724,12 +935,18 @@ void OptionScreen::ShowRow(const List::Row& Place, const OptionRow* pRow, bool I
     SetLayerShown(Node, Chosen.m_RightArrow, IsChosen && pRow->m_bCanGoRight);
     SetLayerShown(Node, "check_icon", pRow->m_bIsMarked);
 
-    for (const char* pLayer : kNeverShown)
+    // 0x1404A22C0 (read at its caller) marks a key that is there twice.
+    for (const char* pLayer : kIcons)
     {
-        SetLayerShown(Node, pLayer, false);
+        SetLayerShown(Node, pLayer, pRow->m_bIsNoticed && strcmp(pLayer, Chosen.m_NoticeIcon) == 0);
     }
 
     ShowValue(Node, *pRow);
+}
+
+static std::string GetSizeText(const OptionWindowSize& Size)
+{
+    return std::to_string(Size.m_Width) + " x " + std::to_string(Size.m_Height);
 }
 
 /** @brief 0x1404A2900 for a bar, 0x1404A2CB0 for a language and 0x1404A3070 for a text (inferred from what 0x140496170 gives them). */
@@ -739,7 +956,19 @@ void OptionScreen::ShowValue(const CompositionNode& Place, const OptionRow& Row)
     const bool IsBar = HasField && Row.m_pField->m_Form == OptionForm::Bar;
     const bool IsLanguage = HasField && Row.m_pField->m_Form == OptionForm::Language;
 
-    SetRowText(Place, "txt_02", !IsBar && !IsLanguage ? GetText(Row.m_Value) : std::string(), Row.m_bIsUsable);
+    std::string Text = !IsBar && !IsLanguage ? GetText(Row.m_Value) : std::string();
+
+    if (Row.m_Size.m_Width != 0)
+    {
+        Text = GetSizeText(Row.m_Size);
+    }
+    else if (Row.m_Sign)
+    {
+        Text.clear();
+        ButtonSigns::Append(Text, *Row.m_Sign);
+    }
+
+    SetRowText(Place, "txt_02", Text, Row.m_bIsUsable);
     SetLayerShown(Place, kGaugeLayer, IsBar);
     SetLayerShown(Place, "volume_icon_01", IsBar);
     SetLayerShown(Place, "volume_icon_02", IsBar);
@@ -781,6 +1010,20 @@ OptionArrow OptionScreen::FindArrowAt(float X, float Y) const
         return pArea != nullptr && pArea->Contains(Point);
     };
 
+    // The pages over the list have their arrows themselves.
+    if (m_bIsBrightnessOpen || m_Pad.m_bIsOpen)
+    {
+        const Look& Chosen = GetLook(m_bIsFromHome);
+        const CompositionNode& Owner = m_bIsBrightnessOpen || m_Pad.m_pTemplate == nullptr ? *m_pBrightness : *m_Pad.m_pTemplate;
+
+        if (IsHit(Owner, m_bIsBrightnessOpen ? "arrow_outline_left" : Chosen.m_LeftArrow))
+        {
+            return OptionArrow::Left;
+        }
+
+        return IsHit(Owner, m_bIsBrightnessOpen ? "arrow_outline_right" : Chosen.m_RightArrow) ? OptionArrow::Right : OptionArrow::None;
+    }
+
     for (size_t Row = 0; pAreas != nullptr && Row < kRows; ++Row)
     {
         const CompositionNode* const pLine = pAreas->FindComposition(GetRowLayer(kHitRows, Row).c_str());
@@ -799,12 +1042,401 @@ OptionArrow OptionScreen::FindArrowAt(float X, float Y) const
     return OptionArrow::None;
 }
 
+// ---- What lies over a page -------------------------------------------------------------------------------------------------------
+
+void OptionScreen::ShowDialog(std::span<const OptionDialogRow> Rows, int32_t FirstRow, int32_t Chosen)
+{
+    DialogView& Shown = m_Pad.m_bIsOpen ? m_ButtonDialog : m_SizeDialog;
+    const bool IsOpen = !Rows.empty();
+
+    if (std::exchange(Shown.m_bIsOpen, IsOpen) != IsOpen)
+    {
+        Shown.m_pNode->SetVisible(true);
+        Shown.m_pNode->PlayMarker(IsOpen ? "open" : "close", true);
+    }
+
+    if (!IsOpen)
+    {
+        return;
+    }
+
+    for (size_t Place = 0; Place < Shown.m_Rows.size(); ++Place)
+    {
+        const DialogView::Row& Row = Shown.m_Rows[Place];
+        const size_t Index = static_cast<size_t>(FirstRow) + Place;
+        const bool IsChosen = Index == static_cast<size_t>(Chosen);
+        Row.m_pNode->SetVisible(Index < Rows.size());
+
+        if (Index >= Rows.size())
+        {
+            continue;
+        }
+
+        const OptionDialogRow& Source = Rows[Index];
+        SetRowText(*Row.m_pNode, Shown.m_TextLayer, Source.m_Size.m_Width != 0 ? GetSizeText(Source.m_Size) : GetText(Source.m_NameText),
+                   !Source.m_bIsGrey);
+        SetLayerShown(*Row.m_pNode, "check_icon", Source.m_bIsMarked);
+        SetLayerShown(*Row.m_pNode, "line_01", false);
+        SetLayerShown(*Row.m_pNode, GetLook(m_bIsFromHome).m_NoticeIcon, false);
+
+        if (Row.m_pLine != nullptr)
+        {
+            Row.m_pLine->SetVisible(IsChosen);
+            Row.m_pLine->PlayMarker(IsChosen ? "open" : "hide");
+        }
+    }
+
+    const bool HasMore = Rows.size() > Shown.m_Rows.size();
+    SetLayerShown(*Shown.m_pNode, "scroll", HasMore);
+
+    if (CompositionNode* const pBar = HasMore ? Shown.m_pNode->FindComposition("scroll") : nullptr)
+    {
+        SetScrollBar(*pBar, static_cast<size_t>(FirstRow), Shown.m_Rows.size(), Rows.size());
+    }
+}
+
+int32_t OptionScreen::FindDialogRowAt(float X, float Y) const
+{
+    const tp::tanda::Vector2 Point = { X * kCanvasSize.m_X, Y * kCanvasSize.m_Y };
+    const auto& Rows = (m_Pad.m_bIsOpen ? m_ButtonDialog : m_SizeDialog).m_Rows;
+    const auto Found = std::ranges::find_if(Rows, [&Point](const DialogView::Row& Row)
+                                            { return Row.m_pNode != nullptr && Row.m_pNode->IsVisible() && Row.m_pNode->Contains(Point); });
+
+    return Found != Rows.end() ? static_cast<int32_t>(Found - Rows.begin()) : -1;
+}
+
+/**
+ * @brief 0x1404A1EA0 and 0x1404A4DB0 (read).
+ *
+ * DELIBERATE DEVIATION: the setting is a gamma for the picture of the map (0x1407EDD40, read), and how the two books on this page get it
+ * was not found. Ours makes them brighter by what that gamma does to a dark grey, so that the page shows what it asks for.
+ */
+void OptionScreen::ShowBrightness(std::optional<int32_t> Value)
+{
+    static constexpr int32_t kHowTo = 30069200;
+    static constexpr int32_t kMost = 10;
+    static constexpr float kDarkGrey = 0.1f;
+    static constexpr const char* kBooks[] = { "brightness_b", "brightness_w" };
+
+    if (std::exchange(m_bIsBrightnessOpen, Value.has_value()) != Value.has_value())
+    {
+        m_pBrightness->SetVisible(true);
+        m_pBrightness->PlayMarker(Value ? "open" : "close", true);
+    }
+
+    if (!Value)
+    {
+        return;
+    }
+
+    const float Light = std::pow(kDarkGrey, SystemSettings::GetGamma(*Value) - 1.0f);
+
+    for (const char* const pBook : kBooks)
+    {
+        const CompositionNode* const pOwner = m_pBrightness->FindComposition(pBook);
+
+        if (auto* const pPicture = pOwner != nullptr ? dynamic_cast<tp::tanda::SpriteNode*>(pOwner->Find("img")) : nullptr)
+        {
+            pPicture->SetLight(Light);
+        }
+    }
+
+    m_Font.SetText(*m_pBrightness, "title_w_txt_01", GetText(kHowTo));
+    SetLayerShown(*m_pBrightness, "arrow_outline_left", *Value > 0);
+    SetLayerShown(*m_pBrightness, "arrow_outline_right", *Value < kMost);
+
+    if (CompositionNode* const pGauge = m_pBrightness->FindComposition(kGaugeLayer))
+    {
+        pGauge->PlayMarker(("sys_" + std::to_string(*Value)).c_str());
+    }
+}
+
+void OptionScreen::PreviewBrightness(int32_t Value)
+{
+    SystemSettings::GetInstance().ApplyBrightness(Value);
+}
+
+/** @brief The button and what it is for: 0x14048B2B0; without a button a text alone, 0x14048B110 (read). */
+void OptionScreen::ShowPadRow(const PadView::Row& Place, const char* TextLayer, const OptionPadPage::Row& Row, bool IsChosen) const
+{
+    static constexpr int32_t kNothing = 30078500;
+
+    if (Place.m_pNode == nullptr)
+    {
+        return;
+    }
+
+    Place.m_pNode->SetVisible(Row.m_bIsShown);
+
+    if (!Row.m_bIsShown)
+    {
+        return;
+    }
+
+    std::string Text;
+
+    if (Row.m_Button >= 0)
+    {
+        ButtonSigns::Append(Text, ButtonSigns::GetSignOfButton(static_cast<uint8_t>(Row.m_Button)));
+        Text += ' ';
+    }
+
+    Text += GetText(Row.m_Text >= 0 ? Row.m_Text : kNothing);
+    SetRowText(*Place.m_pNode, TextLayer, Text, Row.m_Text >= 0);
+
+    if (Place.m_pLine != nullptr)
+    {
+        Place.m_pLine->SetVisible(IsChosen);
+        Place.m_pLine->PlayMarker(IsChosen ? "open" : "hide");
+    }
+}
+
+/** @brief 0x14048B800 (read) has which side of the pad is dark. */
+void OptionScreen::ShowPad(const OptionPadPage* pPage)
+{
+    static constexpr int32_t kLastOfLeftHand = 3;
+    static constexpr int32_t kLastOfRightHand = 6;
+    static constexpr int32_t kWhichWay = 30078400;
+    static constexpr int32_t kOwnWay = 30079500;
+
+    const Look& Chosen = GetLook(m_bIsFromHome);
+    const List& Behind = m_Lists[ListNumber_Settings];
+
+    if (std::exchange(m_Pad.m_bIsOpen, pPage != nullptr) != (pPage != nullptr))
+    {
+        SetHelpShown(pPage == nullptr);
+        m_Pad.m_pPage->SetVisible(true);
+
+        if (m_bIsFromHome)
+        {
+            SetLayerShown(*m_Root, "op_list", false);
+            m_Root->PlayMarker(pPage != nullptr ? "list_open" : "list_close", true);
+        }
+        else
+        {
+            m_Pad.m_pPage->SetVisible(pPage != nullptr);
+            SetLayerShown(*m_Root, Chosen.m_Lists[ListNumber_Settings].m_Page, pPage == nullptr); // 0x14049DBA0 (read)
+        }
+    }
+
+    if (pPage == nullptr || Behind.m_pPage == nullptr)
+    {
+        return;
+    }
+
+    const bool IsOwn = pPage->m_Layout > kLastOfRightHand;
+    const bool HasLeftOnly = pPage->m_Layout > 0 && pPage->m_Layout <= kLastOfLeftHand;
+    const char* const pPicture = IsOwn ? "off_lr" : pPage->m_Layout == 0 ? "full" : HasLeftOnly ? "off_r" : "off_l";
+
+    if (CompositionNode* const pPad = m_Pad.m_pPage->FindComposition(Chosen.m_PadPicture))
+    {
+        pPad->PlayMarker(pPicture);
+    }
+
+    const std::string Heading = GetText(IsOwn ? kOwnWay : kWhichWay);
+
+    if (const CompositionNode* const pHeading = m_Pad.m_pPage->FindComposition(Chosen.m_PadHeading))
+    {
+        m_Font.SetText(*pHeading, "txt", Heading);
+    }
+    else
+    {
+        m_Font.SetText(*m_Pad.m_pPage, Chosen.m_PadHeading, Heading);
+    }
+
+    SetLayerShown(*m_Pad.m_pPage, "line_01", !IsOwn); // the heading of the own way has two lines
+
+    if (m_Pad.m_pTemplate != nullptr)
+    {
+        m_Pad.m_pTemplate->SetVisible(!IsOwn);
+        m_Font.SetText(*m_Pad.m_pTemplate, "txt_01", GetText(GetPadLayoutName(pPage->m_Layout)));
+    }
+
+    for (size_t Column = 0; Column < OptionPadPage::kColumns; ++Column)
+    {
+        if (m_Pad.m_Lists[Column] != nullptr)
+        {
+            m_Pad.m_Lists[Column]->PlayMarker(IsOwn ? "default" : "full");
+        }
+
+        for (size_t Row = 0; Row < OptionPadPage::kRows; ++Row)
+        {
+            const bool IsChosen = pPage->m_Column == static_cast<int32_t>(Column) && pPage->m_Row == static_cast<int32_t>(Row);
+            ShowPadRow(m_Pad.m_Rows[Column][Row], Chosen.m_PadText, pPage->m_Columns[Column][Row], IsChosen);
+        }
+    }
+}
+
+OptionView::PadPlace OptionScreen::FindPadPlaceAt(float X, float Y) const
+{
+    const tp::tanda::Vector2 Point = { X * kCanvasSize.m_X, Y * kCanvasSize.m_Y };
+
+    for (size_t Column = 0; Column < OptionPadPage::kColumns; ++Column)
+    {
+        for (size_t Row = 0; Row < OptionPadPage::kRows; ++Row)
+        {
+            const CompositionNode* const pNode = m_Pad.m_Rows[Column][Row].m_pNode;
+
+            if (pNode != nullptr && pNode->IsVisible() && pNode->Contains(Point))
+            {
+                return { static_cast<int32_t>(Column), static_cast<int32_t>(Row) };
+            }
+        }
+    }
+
+    return {};
+}
+
+/** @brief The window of key_config_custom_keyboard_dialog: 0x140489280 and 0x14048B600 (read). */
+void OptionScreen::ShowKeyQuestion(std::optional<uint8_t> Key)
+{
+    static constexpr const char* kWindowFileName = "info.tanda";
+    static constexpr const char* kWindowName = "info_key_config";
+    static constexpr const char* kOtherTexts[] = { "digi_title_txt", "digi_info_txt", "info_txt" };
+    static constexpr int32_t kChooseKey = 30079700;
+    static constexpr uint32_t kFirstKeySign = 244;
+
+    if (!Key)
+    {
+        if (m_KeyWindow)
+        {
+            m_KeyWindow->PlayMarker("close");
+        }
+
+        return;
+    }
+
+    m_KeyWindow = CompositionNode::Create(*m_Packs[Pack_Window], kWindowFileName, kWindowName);
+
+    if (!m_KeyWindow)
+    {
+        return;
+    }
+
+    std::string Sign;
+    ButtonSigns::Append(Sign, kFirstKeySign + *Key);
+    SetLayerShown(*m_KeyWindow, "wait_icon", false);
+
+    if (const CompositionNode* const pTexts = m_KeyWindow->FindComposition("info_txt_b"))
+    {
+        m_Font.SetText(*pTexts, "title_txt", GetText(kChooseKey));
+
+        for (const char* pLayer : kOtherTexts)
+        {
+            SetLayerShown(*pTexts, pLayer, false);
+        }
+    }
+
+    if (const CompositionNode* const pKey = m_KeyWindow->FindComposition("select_key"))
+    {
+        m_Font.SetText(*pKey, "txt", Sign);
+    }
+
+    m_KeyWindow->PlayMarker("open", true);
+}
+
+std::optional<uint8_t> OptionScreen::FindPressedKey(void) const
+{
+    const tp::hid::Keyboard& Keys = m_Input.GetKeyboard();
+
+    for (uint32_t Key = 1; Key <= tp::hid::kLastKeyCode; ++Key)
+    {
+        if (Keys.IsPressed(static_cast<tp::hid::KeyCode>(Key)))
+        {
+            return static_cast<uint8_t>(Key);
+        }
+    }
+
+    return std::nullopt;
+}
+
+std::vector<OptionWindowSize> OptionScreen::GetWindowSizes(void) const
+{
+    return SystemSettings::FindWindowSizes();
+}
+
+std::array<uint8_t, InputBindings::kActions> OptionScreen::GetPadLayout(int32_t Layout) const
+{
+    return ButtonSigns::GetInstance().GetLayout(static_cast<size_t>(Layout));
+}
+
+void OptionScreen::FillButtons(SystemSaveData& Settings) const
+{
+    SystemSettings::FillButtons(Settings);
+}
+
 // ---- Windows and settings --------------------------------------------------------------------------------------------------------
 
 void OptionScreen::OpenWindow(uint32_t Number)
 {
     m_bHasSaidYes = false;
     m_Window.Open(m_WindowTexts.Find(Number).value_or(InfoWindowText()));
+}
+
+/** @brief The three tags of the texts about buttons, which the table at 0x1410F0E80 has besides the others. */
+void OptionScreen::OpenButtonWindow(uint32_t Number, int32_t ActionText, uint8_t Button, uint8_t NewButton)
+{
+    const auto GetSign = [](uint8_t Which)
+    {
+        std::string Sign;
+        ButtonSigns::Append(Sign, ButtonSigns::GetSignOfButton(Which));
+
+        return Sign;
+    };
+
+    const std::pair<std::string_view, std::string> Tags[] = { { "<KEYCONF_ACT>", GetText(ActionText) },
+                                                              { "<KEYCONF_PREV>", GetSign(Button) },
+                                                              { "<KEYCONF_NEXT>", GetSign(NewButton) } };
+    InfoWindowText Text = m_WindowTexts.Find(Number).value_or(InfoWindowText());
+
+    for (const auto& [Tag, New] : Tags)
+    {
+        const size_t Place = Text.m_Text.find(Tag);
+
+        if (Place != std::string::npos)
+        {
+            Text.m_Text.replace(Place, Tag.size(), New);
+        }
+    }
+
+    m_bHasSaidYes = false;
+    m_Window.Open(Text);
+}
+
+bool OptionScreen::IsWindowOpen(void) const
+{
+    return m_Window.IsOpen() || m_SavingSeconds > 0.0f || m_ReportToOpen != 0 || UIManager::GetInstance().IsOpen(UIManager::Menu::Licences);
+}
+
+/**
+ * @brief The options go for as long. In 0x140498A80 (read), where they are another sequence of the same menu; ours is a menu of its own.
+ */
+void OptionScreen::ShowLicences(void)
+{
+    Close();
+    UIManager::GetInstance().Open(UIManager::Menu::Licences);
+}
+
+/** @brief After the licences, which only the first list opens. */
+void OptionScreen::Reopen(void)
+{
+    m_ShownList.reset();
+    Turn(ListNumber_First);
+    m_Help.Show(kHelp);
+}
+
+/** @brief 0x140498A80 (read): the picture goes dark for it, and comes back at the end. */
+void OptionScreen::PlayGreeting(void)
+{
+    capgras::NotBuilt(0x1403CB220, "the parting greeting in the options: a voice while the picture is dark");
+}
+
+/** @brief 0x1400CE670 (read at its caller). */
+bool OptionScreen::ShowCredits(int32_t Ending)
+{
+    capgras::Log("the credits cannot be shown yet: those of %d", Ending);
+
+    return false;
 }
 
 void OptionScreen::PlaySe(OptionSound Sound)
@@ -835,8 +1467,16 @@ void OptionScreen::Store(const SystemSaveData& Settings)
     GameSaveDataManager& Saves = GameSaveDataManager::GetInstance();
     SystemSaveData& Now = Saves.ChangeSettings(static_cast<uint32_t>(m_Language));
     const bool HasOtherLanguage = Now.m_TextLanguage != Settings.m_TextLanguage;
+    const bool HasOtherWindow = Now.m_WindowWidth != Settings.m_WindowWidth || Now.m_WindowHeight != Settings.m_WindowHeight ||
+                                Now.m_WindowMode != Settings.m_WindowMode;
 
     Now = Settings;
+
+    if (HasOtherWindow)
+    {
+        Now.m_HasOwnWindow = OptionValue_OwnWindow;
+        SystemSettings::GetInstance().ApplyWindow(Now);
+    }
     SystemSettings::GetInstance().Apply(Now);
     SystemSettings::GetInstance().ApplyDifficulty(Now);
 
@@ -874,6 +1514,12 @@ void OptionScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
         m_ReportToOpen = 0;
     }
 
+    if (UIManager& Menus = UIManager::GetInstance(); Menus.IsOpen(UIManager::Menu::Licences) && Menus.IsDone(UIManager::Menu::Licences))
+    {
+        Menus.Close(UIManager::Menu::Licences);
+        Reopen();
+    }
+
     m_Window.Update(m_Input.GetMenuInput(), Frame.m_DeltaSeconds);
     m_bHasSaidYes |= m_Window.GetChoice() == 0;
 
@@ -885,7 +1531,7 @@ void OptionScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
     m_Help.Update(Frame.m_DeltaSeconds);
 
-    for (CompositionNode* const pRoot : { m_Back.get(), m_Book.get(), m_Root.get(), m_WindowWidget.GetRoot() })
+    for (CompositionNode* const pRoot : { m_Back.get(), m_Book.get(), m_Root.get(), m_KeyWindow.get(), m_WindowWidget.GetRoot() })
     {
         if (pRoot != nullptr)
         {
@@ -910,7 +1556,8 @@ void OptionScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     m_Renderer.BeginFrame(Frame.m_Index);
 
-    const CompositionNode* const Roots[] = { m_Back.get(), m_Book.get(), m_Root.get(), m_Help.GetRoot(), m_WindowWidget.GetRoot() };
+    const CompositionNode* const Roots[] = { m_Back.get(), m_Book.get(),      m_Root.get(),
+                                             m_Help.GetRoot(), m_KeyWindow.get(), m_WindowWidget.GetRoot() };
 
     for (const CompositionNode* const pRoot : Roots)
     {

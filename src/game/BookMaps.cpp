@@ -1,12 +1,18 @@
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
+#include <optional>
 
 #include "capgras/Log.h"
 #include "game/BookTabs.h"
+#include "game/CActorHumanNpc.h"
 #include "game/Destinations.h"
 #include "game/FlagPoints.h"
 #include "game/GameProgress.h"
+#include "game/MapSigns.h"
 #include "game/MenuParts.h"
+#include "game/QuestTable.h"
+#include "game/ScriptActors.h"
 #include "game/WorldMap.h"
 
 /**
@@ -15,6 +21,7 @@
  */
 
 using tp::tanda::CompositionNode;
+using tp::tanda::Vector2;
 
 /** @brief The texts beside the signs. 0x140500F80 (read). */
 enum MapText : int32_t
@@ -24,6 +31,7 @@ enum MapText : int32_t
     MapText_Well = 6400400,
     MapText_SavePoint = 6400500,
     MapText_Goal = 6400600,
+    MapText_Client = 6400700,
     MapText_LocalMap = 6410000,
     MapText_WorldMap = 6410100,
     MapText_NoMap = 6415000,
@@ -42,11 +50,17 @@ static constexpr SpotSign kSpotSigns[] = {
     { MapSign_Player, "player_a_icon", "player_a_icon" }, { MapSign_Port, "port_icon", "port_icon" },
     { MapSign_Client, "post_icon", "post_icon" },         { MapSign_SavePoint, "save_icon", "save_icon" },
     { MapSign_Goal, "target_icon", "target_icon" },       { MapSign_Well, "well_icon", "well_icon" },
+    { MapSign_FirstShop, "shop_icon_01", "shop_icon_01" },     { MapSign_FirstShop + 1, "shop_icon_02", "shop_icon_02" },
+    { MapSign_FirstShop + 2, "shop_icon_03", "shop_icon_03" }, { MapSign_FirstShop + 3, "shop_icon_04", "shop_icon_04" },
+    { MapSign_FirstShop + 4, "shop_icon_05", "shop_icon_05" }, { MapSign_FirstShop + 5, "shop_icon_06", "shop_icon_06" },
+    { MapSign_FirstShop + 6, "shop_icon_07", "shop_icon_07" }, { MapSign_FirstShop + 7, "shop_icon_08", "shop_icon_08" },
 };
 
-/** @brief Layers for signs that nothing here uses yet. */
-static constexpr const char* kUnusedSigns[] = { "player_b_icon", "warp_icon",    "shop_icon_01", "shop_icon_02", "shop_icon_03",
-                                                "shop_icon_04",  "shop_icon_05", "shop_icon_06", "shop_icon_07", "shop_icon_08" };
+/** @brief Layers for signs that no list has. */
+static constexpr const char* kUnusedSigns[] = { "player_b_icon", "warp_icon" };
+
+static constexpr int32_t kNoSign = -1;
+static constexpr int32_t kDesert = 2; // by AreaMap's numbers: the only place with wells
 
 bool BookMaps::CreateList(const char* Layer, SpotList& New) const
 {
@@ -117,56 +131,138 @@ bool BookMaps::Create(void)
     // Without the thing that is the map there is only a line that says so.
     const AreaMap* const pMap = AreaMap::GetInBook(Tools.m_PlaceNumber);
     m_bHasPicture = pMap != nullptr && Tools.m_pPlace != nullptr &&
-                    m_Picture.Create(*pMap, *pPlace, *Tools.m_pPlace, *Tools.m_pMapIcons, *Tools.m_pFont);
+                    m_Picture.Create(*pMap, Tools.m_PlaceNumber, AreaPicture::Use::Book, *pPlace, *Tools.m_pPlace, *Tools.m_pMapIcons,
+                                     *Tools.m_pFont);
     Tools.SetText(*m_pContent, "nomap_txt", m_bHasPicture ? std::string() : Tools.GetText(MapText_NoMap));
 
     return true;
 }
 
+/** @brief Where the client is on the map of this place, if there is one: where they stand, or where the quest says. 0x1404FB3E0 (read). */
+static std::optional<Vector2> FindClient(const AreaPicture& Picture, int32_t Map)
+{
+    const QuestRecord* const pQuest = QuestTable::GetInstance().Find(GameProgress::GetInstance().GetData().m_MediatedQuest);
+    const CActorHumanNpc* const pClient = ScriptActors::GetInstance().FindPerson(map_signs::GetClient());
+    const AreaMap* const pMap = AreaMap::GetInBook(Map);
+
+    if (pClient != nullptr && pMap != nullptr)
+    {
+        return Picture.GetPlace(*pMap, pClient->GetPosition());
+    }
+
+    if (pQuest != nullptr && pQuest->m_ClientMap == Map)
+    {
+        return map_signs::GetPlaceOnPicture(pQuest->m_ClientOnMap);
+    }
+
+    return std::nullopt;
+}
+
+/** @brief What the lists say. 0x140500F80 (read), in its order. */
 void BookMaps::Open(void)
 {
+    struct ShopLine
+    {
+        map_signs::Shop m_Kind;
+        int32_t m_Text;
+    };
+
+    static constexpr ShopLine kShopLines[] = {
+        { map_signs::Shop::Weapons, 30030000 },   { map_signs::Shop::Tools, 30030100 },   { map_signs::Shop::Food, 30030200 },
+        { map_signs::Shop::Materials, 30030300 }, { map_signs::Shop::Flowers, 30030400 }, { map_signs::Shop::Fish, 30030500 },
+        { map_signs::Shop::Fishing, 30030600 },   { map_signs::Shop::Brothers, 30030700 },
+    };
+
+    static_assert(std::size(kShopLines) == map_signs::kShops);
+
     const BookTools& Tools = GetTools();
-    const bool HasGoal = Destinations::GetInstance().Find(Destinations::kStory).has_value();
+    const GameSaveData& Data = GameProgress::GetInstance().GetData();
+    const auto Add = [&Tools](SpotList& List, int32_t Sign, int32_t Text) { List.m_Spots.push_back({ Sign, Tools.GetText(Text) }); };
     m_Local.m_Spots.clear();
-    m_World.m_Spots = { { MapSign_Up, Tools.GetText(MapText_LocalMap) } };
+    m_World.m_Spots.clear();
+    Add(m_World, MapSign_Up, MapText_LocalMap);
 
     if (m_bHasPicture)
     {
-        m_Local.m_Spots.push_back({ MapSign_Player, Tools.GetText(MapText_Player) });
+        m_Picture.Update(*AreaMap::GetInBook(Tools.m_PlaceNumber), Tools.m_PlaceNumber, nullptr);
 
-        if (FlagPoints::GetInstance().HasSavePointHere())
+        const map_signs::Shops Shops = map_signs::FindShops();
+        Add(m_Local, MapSign_Player, MapText_Player);
+
+        for (const ShopLine& Line : kShopLines)
         {
-            m_Local.m_Spots.push_back({ MapSign_SavePoint, Tools.GetText(MapText_SavePoint) });
+            if (Shops.test(static_cast<size_t>(Line.m_Kind)))
+            {
+                Add(m_Local, MapSign_FirstShop + map_signs::GetPicture(Line.m_Kind) - 1, Line.m_Text);
+            }
         }
 
-        if (HasGoal)
+        if (map_signs::HasPort())
         {
-            m_Local.m_Spots.push_back({ MapSign_Goal, Tools.GetText(MapText_Goal) });
+            Add(m_Local, MapSign_Port, MapText_Port);
+        }
+
+        if (WorldMap::KnowsWells() && FlagPoints::GetInstance().HasPlaceHere(FlagPoint::kWell))
+        {
+            Add(m_Local, MapSign_Well, MapText_Well);
+        }
+
+        if (map_signs::HasSavePointInBook(Tools.m_PlaceNumber))
+        {
+            Add(m_Local, MapSign_SavePoint, MapText_SavePoint);
+        }
+
+        if (Destinations::GetInstance().Find(Destinations::kStory))
+        {
+            Add(m_Local, MapSign_Goal, MapText_Goal);
+        }
+
+        if (const std::optional<Vector2> Client = FindClient(m_Picture, Tools.m_PlaceNumber))
+        {
+            Add(m_Local, MapSign_Client, MapText_Client);
+            m_Picture.ShowClient(*Client);
         }
     }
 
-    if (WorldMap::FindPlayer())
+    m_WorldMap.Show();
+    const bool HasPlayer = WorldMap::FindPlayer().has_value();
+
+    if (HasPlayer)
     {
-        m_World.m_Spots.push_back({ MapSign_Player, Tools.GetText(MapText_Player) });
+        Add(m_World, MapSign_Player, MapText_Player);
     }
 
     if (WorldMap::KnowsPorts())
     {
-        m_World.m_Spots.push_back({ MapSign_Port, Tools.GetText(MapText_Port) });
+        Add(m_World, MapSign_Port, MapText_Port);
     }
 
-    if (WorldMap::KnowsWells())
+    if (WorldMap::KnowsWells() && Tools.m_PlaceNumber == kDesert)
     {
-        m_World.m_Spots.push_back({ MapSign_Well, Tools.GetText(MapText_Well) });
+        Add(m_World, MapSign_Well, MapText_Well);
     }
 
-    m_World.m_Spots.push_back({ MapSign_SavePoint, Tools.GetText(MapText_SavePoint) });
+    Add(m_World, MapSign_SavePoint, MapText_SavePoint);
+
+    // Where the player is not on this map there is no goal either (0x1404FB890, read). A save without one has zeros there.
+    if (HasPlayer && (Data.m_QuestPlace[0] != 0.0f || Data.m_QuestPlace[1] != 0.0f))
+    {
+        Add(m_World, MapSign_Goal, MapText_Goal);
+        m_WorldMap.ShowGoal(map_signs::GetPlaceOnPicture(Data.m_QuestPlace));
+    }
+
+    if (const QuestRecord* const pQuest = map_signs::GetClient() >= 0 ? QuestTable::GetInstance().Find(Data.m_MediatedQuest) : nullptr)
+    {
+        Add(m_World, MapSign_Client, MapText_Client);
+        m_WorldMap.ShowClient(map_signs::GetPlaceOnPicture(pQuest->m_ClientInWorld));
+    }
+
     m_Local.m_Cursor = kSpots - 1; // the way to the other map has the last line for itself, and the mark begins there (read)
     m_World.m_Cursor = 0;
-    capgras::NotBuilt(0x1404FBB60, "shops, harbours and who gives a quest beside the maps of the book");
     ShowList(m_Local);
     ShowList(m_World);
-    m_WorldMap.Show();
+    m_Picture.Choose(kNoSign);
+    m_WorldMap.Choose(kNoSign);
 }
 
 /** @brief 0x14052BFF0 and 0x14052BEB0 (read at their callers). */
@@ -285,11 +381,19 @@ void BookMaps::Update(const MenuInput& Input, float DeltaSeconds)
         return;
     }
 
-    if (Move(Shown, Input, DeltaSeconds) && IsDown())
+    if (Move(Shown, Input, DeltaSeconds))
     {
-        m_WorldMap.Choose(m_World.m_Cursor < static_cast<int32_t>(m_World.m_Spots.size())
-                              ? m_World.m_Spots[static_cast<size_t>(m_World.m_Cursor)].m_Sign
-                              : -1);
+        const auto Marked = static_cast<size_t>(Shown.m_Cursor);
+        const int32_t Sign = Marked < Shown.m_Spots.size() ? Shown.m_Spots[Marked].m_Sign : kNoSign;
+
+        if (IsDown())
+        {
+            m_WorldMap.Choose(Sign);
+        }
+        else
+        {
+            m_Picture.Choose(Sign);
+        }
     }
 }
 

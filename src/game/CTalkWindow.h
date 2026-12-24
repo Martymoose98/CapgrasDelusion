@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -36,8 +37,11 @@ public:
     /** @brief Then the choices; the script gets Value back. 0x1400D1FD0 (read). */
     void AddChoice(int32_t Text, int32_t Value);
 
-    /** @brief _SetTalk and _StartTalk with a negative number. 0x1404E0530 and 0x1404DFB00 (read). */
-    bool StartChoices(void);
+    /**
+     * @brief _SetTalk and _StartTalk with a negative number. 0x1404E0530 and 0x1404DFB00 (read).
+     * @param Answer gets the value of the choice; without it the function SelectStringFlex of the map's script does
+     */
+    bool StartChoices(std::function<void(int32_t)> Answer = {});
     bool IsOpen(void) const noexcept { return m_Player.IsOpen(); }
     void Close(bool IsAtOnce) { m_Player.Close(IsAtOnce); }
     void Update(const MenuInput& Input, float DeltaSeconds);
@@ -80,6 +84,7 @@ private:
 
     int32_t m_ChoiceTitle = 0;            // 0x1410EF4F0
     std::vector<ScriptChoice> m_Choices;  // up to eight
+    std::function<void(int32_t)> m_Answer;
     const tp::res::ResourcePack* m_pTextPack = nullptr;
     const CTextDataMan* m_pTalkers = nullptr;
     TextLanguage m_Language = TextLanguage::English;

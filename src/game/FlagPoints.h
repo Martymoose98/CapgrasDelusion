@@ -17,6 +17,8 @@
 struct FlagPoint
 {
     static constexpr uint32_t kSavePoint = 0;
+    static constexpr uint32_t kPort = 2;
+    static constexpr uint32_t kWell = 3;
 
     int32_t m_Number;       // 13001 to 13018 for the mail boxes; a save file remembers it
     uint32_t m_Kind;        // kSavePoint, 1 to 3 for the menu of the boats, the others for a list
@@ -71,8 +73,15 @@ public:
     /** @brief The place's name with the player's in it; empty if there is none. 0x1403B8F50 (read). */
     std::string GetName(int32_t Number, const CTextDataMan& Texts, const std::string& PlayerName) const;
 
-    /** @brief Whether one of the mail boxes is on this map. In 0x1404FB980 (read). */
-    bool HasSavePointHere(void) const noexcept;
+    /** @brief The other places of the same kind that count now: where one can go to from there. 0x1403B8E60 and 0x1403B8ED0 (read). */
+    std::vector<const FlagPoint*> FindOthers(int32_t Number) const;
+
+    /**
+     * @brief Whether one of this kind is on the map where the player is, whatever the scripts say. Retail compares with the names of all
+     * maps that share a picture (0x1403B7E70 and 0x1403B8040, read); ours takes a map for the same one if only its part of the story is
+     * another.
+     */
+    bool HasPlaceHere(uint32_t Kind) const noexcept;
 
     /** @brief The mail box that the player would use now, if there is one. */
     std::optional<int32_t> FindUsable(void) const noexcept;
@@ -89,6 +98,7 @@ private:
         FlagPoint m_Point;
         bool m_bIsActive = false; // +0x08 of the pair
         bool m_bIsHere = false;   // +0x0C: on this map
+        bool m_bIsNear = false;   // the same place, now or in another part of the story
         tp::effect_lib::CEffectHandle m_Glow;
     };
 

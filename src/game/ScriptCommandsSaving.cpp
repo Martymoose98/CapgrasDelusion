@@ -7,6 +7,9 @@
 #include "game/GameMenus.h"
 #include "game/GameSaveDataManager.h"
 #include "game/LoadingScreen.h"
+#include "game/MapInfoWindow.h"
+#include "game/TaskSound.h"
+#include "game/UIManager.h"
 
 /**
  * @brief Commands about saving, the mail boxes and places of travelling where it is done, what is seen while a map loads, and what follows
@@ -34,12 +37,27 @@ static void SetActiveFlagPoint(ScriptCall& Call)
 /** @brief 0x1406F3EE0 (read): looks the point up and does nothing with it. */
 static void SetAccessFlagPoint(ScriptCall&) {}
 
-/** @brief 0x14070B4D0 (read): a list of the places to which the player can travel. */
-static bool StartWarpPointSelectWindow(ScriptCall&)
+/** @brief 0x14070B4D0 (read): the places to which the player can travel from this one. A mail box would open the menu for saving. */
+static bool StartWarpPointSelectWindow(ScriptCall& Call)
 {
-    capgras::NotBuilt(0x14070B4D0, "the list of the places to which the player can travel");
+    static constexpr int32_t kEndAwaited = 14044;
 
-    return false;
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        const FlagPoint* const pHere = FlagPoints::GetInstance().Find(Call.GetInt(0));
+        Call.m_State.m_Step = kEndAwaited;
+
+        if (pHere != nullptr && pHere->m_Kind == FlagPoint::kSavePoint)
+        {
+            CSaveDataMan::GetInstance().BeginSave(pHere->m_Number);
+        }
+        else
+        {
+            GameMenus::GetInstance().OpenTravel(Call.GetInt(0));
+        }
+    }
+
+    return GameMenus::GetInstance().IsTravelOpen();
 }
 
 /** @brief The player may save now, as at a mail box: before a last fight, and at an end of the story. 0x140708340 (read). */
@@ -56,12 +74,98 @@ static bool StartGameSave(ScriptCall& Call)
     return CSaveDataMan::GetInstance().IsBusy();
 }
 
-/** @brief Writes the settings and what all save files share, without asking. 0x140709510 (read). */
-static bool StartOptionSave(ScriptCall&)
+/**
+ * @brief Writes the settings and what all save files share, without asking. 0x140709510 (read), with menu number 8:
+ * SystemSaveloadMenuRootSequence, which has no picture of its own (0x1404BEB30, read). It says "saving" for a moment, and then what came of
+ * it.
+ */
+static bool StartOptionSave(ScriptCall& Call)
 {
-    capgras::NotBuilt(0x140709510, "saving the settings without the save files");
+    static constexpr int32_t kEndAwaited = 1380;
+    static constexpr int32_t kSaving = 1; // ours: the message, before the other one
+    static constexpr int32_t kSavingText = 2179;
+    static constexpr int32_t kSavedText = 2149;
+    static constexpr int32_t kFailedText = 2182;
+    static constexpr float kSavingSeconds = 0.75f;
+
+    MapInfoWindow& Message = MapInfoWindow::GetInstance();
+
+    switch (Call.m_State.m_Step)
+    {
+    case ScriptState::kStart:
+        Message.Open(kSavingText);
+        Call.m_Kept[0].Set(kSavingSeconds);
+        Call.m_State.m_Step = kSaving;
+        return true;
+
+    case kSaving:
+    {
+        const float Rest = Call.m_Kept[0].GetFloat() - CScriptMan::GetInstance().GetDeltaSeconds();
+        Call.m_Kept[0].Set(Rest);
+
+        if (Rest > 0.0f)
+        {
+            return true;
+        }
+
+        const bool IsWritten = GameSaveDataManager::GetInstance().Write() == GameSaveDataManager::WriteResult::Written;
+        capgras::Log(IsWritten ? "the settings are saved" : "the settings are not saved");
+        Message.Close();
+        Message.Open(IsWritten ? kSavedText : kFailedText);
+        Call.m_State.m_Step = kEndAwaited;
+        return true;
+    }
+
+    default:
+        return Message.IsOpen();
+    }
+}
+
+/** @brief Menus 4 and 17, one after the other. 0x140708ED0 (read). */
+static bool StartLostWhiteBook(ScriptCall& Call)
+{
+    static constexpr int32_t kBookAwaited = 13290;
+    static constexpr int32_t kFilesAwaited = 13312;
+
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        UIManager::GetInstance().Open(UIManager::Menu::BookLost);
+        Call.m_State.m_Step = kBookAwaited;
+    }
+
+    if (Call.m_State.m_Step == kBookAwaited)
+    {
+        if (UIManager::GetInstance().IsOpen(UIManager::Menu::BookLost))
+        {
+            return true;
+        }
+
+        UIManager::GetInstance().Open(UIManager::Menu::SaveLost);
+        Call.m_State.m_Step = kFilesAwaited;
+    }
+
+    if (UIManager::GetInstance().IsOpen(UIManager::Menu::SaveLost))
+    {
+        return true;
+    }
+
+    TaskSound::GetInstance().PlaySe("se_core_sys_dend_fade");
 
     return false;
+}
+
+/** @brief Menu 5. 0x14070A7C0 (read). */
+static bool StartResurrectWhiteBook(ScriptCall& Call)
+{
+    static constexpr int32_t kEndAwaited = 13477;
+
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        UIManager::GetInstance().Open(UIManager::Menu::BookBack);
+        Call.m_State.m_Step = kEndAwaited;
+    }
+
+    return UIManager::GetInstance().IsOpen(UIManager::Menu::BookBack);
 }
 
 /** @brief The save that gives up its place for ending D. 0x14070A850 (read). */
@@ -181,6 +285,8 @@ static constexpr ScriptCommand kSavingCommands[] = {
     { "_StartGameSave", &StartGameSave },
     { "_StartOptionSave", &StartOptionSave },
     { "_StartSaveDEnd", &StartSaveAfterD },
+    { "_StartLostWhiteBook", &StartLostWhiteBook },
+    { "_StartResurrectWhiteBook", &StartResurrectWhiteBook },
     { "_StartGameOver", &StartGameOver },
 };
 

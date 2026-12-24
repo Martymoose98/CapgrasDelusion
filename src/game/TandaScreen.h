@@ -46,6 +46,12 @@ protected:
     /** @brief The files that it needs besides the font, the shaders and the bar with the buttons. */
     virtual std::vector<const char*> GetPackNames(void) const = 0;
 
+    /** @brief The hash of one more file's name: the picture of a place, whose names only the program's table has as hashes. 0 for none. */
+    virtual uint32_t GetPlaceHash(void) const { return 0; }
+
+    /** @brief A window that asks something; it lies over everything. Null while there is none. */
+    virtual tp::tanda::CompositionNode* GetWindow(void) const { return nullptr; }
+
     /** @brief Whether the game stands still from the first moment until the menu closes. */
     virtual bool HoldsGame(void) const { return true; }
 
@@ -95,6 +101,7 @@ private:
     bool Create(void);
 
     std::vector<Pack> m_Packs;
+    tp::fnd::SharedHandle<tp::res::ResourcePack> m_Place;
     std::vector<std::unique_ptr<tp::tanda::CompositionNode>> m_Roots;
     tp::fwk::tanda::RenderProcessDefault m_Renderer;
     tp::rhi::RefPtr<tp::rhi::CommandList> m_Lists[kFramesInFlight];

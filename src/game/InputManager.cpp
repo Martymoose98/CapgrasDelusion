@@ -379,10 +379,19 @@ void InputManager::UpdatePlayerInput(void) noexcept
     const float KeyWay = (GetKeyBits(m_Keyboard, m_Bindings.GetKey(InputKey::Slow)) & BUTTON_HELD) != 0 ? kSlowWay : 1.0f;
     const MouseRawState& Mouse = m_Mouse.GetState();
 
-    m_PlayerInput.m_Move = MakeStick(PlayerPad.GetLeftStickX() + GetAxis(InputKey::Right, InputKey::Left) * KeyWay,
-                                     PlayerPad.GetLeftStickY() + GetAxis(InputKey::Forward, InputKey::Back) * KeyWay);
-    m_PlayerInput.m_Look = { std::clamp(PlayerPad.GetRightStickX() + GetAxis(InputKey::LookRight, InputKey::LookLeft), -1.0f, 1.0f),
-                             std::clamp(PlayerPad.GetRightStickY() + GetAxis(InputKey::LookUp, InputKey::LookDown), -1.0f, 1.0f) };
+    // 0x1403D36F0 and its like (read): each asks the other stick.
+    StickInput Walk = { PlayerPad.GetLeftStickX(), PlayerPad.GetLeftStickY() };
+    StickInput Look = { PlayerPad.GetRightStickX(), PlayerPad.GetRightStickY() };
+
+    if (m_bExchangesSticks)
+    {
+        std::swap(Walk, Look);
+    }
+
+    m_PlayerInput.m_Move = MakeStick(Walk.m_X + GetAxis(InputKey::Right, InputKey::Left) * KeyWay,
+                                     Walk.m_Y + GetAxis(InputKey::Forward, InputKey::Back) * KeyWay);
+    m_PlayerInput.m_Look = { std::clamp(Look.m_X + GetAxis(InputKey::LookRight, InputKey::LookLeft), -1.0f, 1.0f),
+                             std::clamp(Look.m_Y + GetAxis(InputKey::LookUp, InputKey::LookDown), -1.0f, 1.0f) };
 
     // A free pointer turns nothing. 0x1403D36F0 (read).
     m_PlayerInput.m_LookMouse = { m_bHoldsPointer ? static_cast<float>(Mouse.m_MovedX) : 0.0f,

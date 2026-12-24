@@ -4115,6 +4115,17 @@ static void TestOptionSettings(void)
     auto New = std::make_unique<SystemSaveData>();
     New->Reset(static_cast<uint32_t>(TextLanguage::English));
 
+    // Without other clothes there is nothing to choose; two kinds are enough for the third row, which has one that nobody else has.
+    const OptionField& Dress = *FindOptionField(1502600);
+    CHECK(!CanChangeOption(*New, Dress, false, false));
+    New->m_HasClothes[Clothes_OtherAndroid] = 1;
+    CHECK(CanChangeOption(*New, Dress, false, false) && !CanChangeOption(*New, *FindOptionField(1502400), false, false));
+    ChangeOption(*New, Dress, false);
+    CHECK(New->m_Clothes[2] == Clothes_OtherAndroid);
+    ChangeOption(*New, Dress, false);
+    CHECK(New->m_Clothes[2] == Clothes_Usual);
+    std::ranges::fill(New->m_HasClothes, uint8_t{ 1 });
+
     // Each row is in one place only, and a value that comes round is the one from before.
     std::set<uint32_t> Places;
     std::set<int32_t> Names;
@@ -4179,7 +4190,11 @@ public:
     using Item = OptionSettingItemListParam::Item;
     using Kind = OptionSettingItemListParam::Kind;
 
-    FakeOptionView(void) { m_Settings->Reset(static_cast<uint32_t>(TextLanguage::English)); }
+    FakeOptionView(void)
+    {
+        m_Settings->Reset(static_cast<uint32_t>(TextLanguage::English));
+        FillButtons(*m_Settings);
+    }
 
     std::span<const Item> GetList(const char* FileName) const override
     {
@@ -4202,6 +4217,55 @@ public:
 
     int32_t FindRowAt(float, float) const override { return -1; }
     OptionArrow FindArrowAt(float, float) const override { return OptionArrow::None; }
+
+    void OpenButtonWindow(uint32_t Number, int32_t, uint8_t, uint8_t) override { m_Window = Number; }
+    void ShowLicences(void) override {}
+    void PlayGreeting(void) override {}
+
+    bool ShowCredits(int32_t Ending) override
+    {
+        m_Credits = Ending;
+        return true;
+    }
+
+    void ShowDialog(std::span<const OptionDialogRow> Rows, int32_t, int32_t Chosen) override
+    {
+        m_Dialog.assign(Rows.begin(), Rows.end());
+        m_DialogChosen = Chosen;
+    }
+
+    int32_t FindDialogRowAt(float, float) const override { return -1; }
+    void ShowBrightness(std::optional<int32_t> Value) override { m_BrightnessPage = Value; }
+    void PreviewBrightness(int32_t Value) override { m_SeenBrightness = Value; }
+    void ShowPad(const OptionPadPage* pPage) override { m_Pad = pPage != nullptr ? std::optional(*pPage) : std::nullopt; }
+    PadPlace FindPadPlaceAt(float, float) const override { return {}; }
+    void ShowKeyQuestion(std::optional<uint8_t> Key) override { m_AskedKey = Key; }
+    std::optional<uint8_t> FindPressedKey(void) const override { return m_PressedKey; }
+    std::vector<OptionWindowSize> GetWindowSizes(void) const override { return { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 } }; }
+
+    std::array<uint8_t, InputBindings::kActions> GetPadLayout(int32_t Layout) const override
+    {
+        // The usual one, and for one hand without most of them.
+        std::array<uint8_t, InputBindings::kActions> Buttons = { 5, 7, 4, 6, 10, 11, 12, 13, 8, 9, 0, 2, 3, 1, 15 };
+
+        if (Layout != 0)
+        {
+            Buttons.fill(InputBindings::kNothing);
+            Buttons[static_cast<size_t>(InputAction::Menu)] = 8;
+        }
+
+        return Buttons;
+    }
+
+    void FillButtons(SystemSaveData& Settings) const override
+    {
+        std::ranges::copy(GetPadLayout(0), std::begin(Settings.m_ActionButtons));
+
+        for (size_t Row = 0; Row < kOptionKeyCount; ++Row)
+        {
+            *FindOptionKey(Settings, Row) = static_cast<uint8_t>(Row + 1);
+        }
+    }
     void OpenWindow(uint32_t Number) override { m_Window = Number; }
     bool IsWindowOpen(void) const override { return m_Window != 0; }
     bool HasSaidYes(void) const override { return m_bSaysYes; }
@@ -4232,6 +4296,14 @@ public:
     bool m_bSaysYes = false;
     int32_t m_HeardMusic = -1;
     int32_t m_Stored = 0;
+    std::vector<OptionDialogRow> m_Dialog;
+    int32_t m_DialogChosen = -1;
+    std::optional<int32_t> m_BrightnessPage;
+    int32_t m_SeenBrightness = -1;
+    std::optional<OptionPadPage> m_Pad;
+    std::optional<uint8_t> m_AskedKey;
+    std::optional<uint8_t> m_PressedKey;
+    std::optional<int32_t> m_Credits;
 
 private:
     static constexpr size_t kMostRows = 32;
@@ -4260,6 +4332,19 @@ private:
             return;
         }
 
+        if (FileName == "ui_option_key_config_action_list.bxon")
+        {
+            for (size_t Row = 0; Row < kOptionKeyCount; ++Row)
+            {
+                Add(static_cast<int32_t>(Row) + 1, Kind::Button);
+            }
+
+            Add(-1, Kind::Space);
+            Add(OptionText_Apply, Kind::Button);
+            Add(OptionText_Defaults, Kind::Button);
+            return;
+        }
+
         for (int32_t Page = 0; Page < static_cast<int32_t>(OptionPage::Count); ++Page)
         {
             if (FileName != GetOptionListName(static_cast<OptionPage>(Page), {}))
@@ -4267,9 +4352,11 @@ private:
                 continue;
             }
 
-            if (Page == static_cast<int32_t>(OptionPage::Settings) || Page == static_cast<int32_t>(OptionPage::Others))
+            const bool IsControls = Page == static_cast<int32_t>(OptionPage::Controls);
+
+            if (Page == static_cast<int32_t>(OptionPage::Settings) || Page == static_cast<int32_t>(OptionPage::Others) || IsControls)
             {
-                for (int32_t Row = 0; Row < 8; ++Row)
+                for (int32_t Row = 0; Row < (IsControls ? 9 : 8); ++Row)
                 {
                     Add(Row + 1, Kind::Button);
                 }
@@ -4292,6 +4379,13 @@ private:
                 // The game's lists do not have our own row.
                 if (static_cast<int32_t>(Field.m_Page) == Page && Field.m_NameText != OptionText_FriendlyFire)
                 {
+                    if (Field.m_NameText == OptionText_Brightness)
+                    {
+                        Add(OptionText_Brightness, Kind::Button);
+                        Add(OptionText_Resolution, Kind::Button);
+                        continue;
+                    }
+
                     Add(Field.m_NameText, Field.m_Form == OptionForm::Bar ? Kind::Bar : Kind::Value);
                 }
             }
@@ -4304,6 +4398,171 @@ private:
 
     mutable std::map<std::string, List> m_Lists;
 };
+
+/** @brief The pages that lie over the list of the options: brightness, the window's size, the pad's buttons, and the list of the keys. */
+static void TestOptionOverlays(void)
+{
+    using Menu = OptionMenuRootSequence;
+    using tp::hid::KeyCode;
+
+    static constexpr float kFrame = 1.0f / 60.0f;
+    static constexpr uint32_t kSaveChanges = 2263;
+    static constexpr uint32_t kIsTaken = 2297;
+    static constexpr uint32_t kHasGaps = 2291;
+    static constexpr uint32_t kTwice = 2281;
+    static constexpr uint32_t kRefused = 2296;
+    static constexpr uint32_t kSaveLayout = 2300;
+    static constexpr uint32_t kGoOn = 2299;
+    static constexpr int32_t kScreenRow = 3;
+    static constexpr int32_t kControlsRow = 6;
+    static constexpr uint8_t kNothing = InputBindings::kNothing;
+
+    const auto Press = [](Menu& Pressed, uint8_t MenuInput::*Button, int32_t Times = 1)
+    {
+        for (int32_t Time = 0; Time < Times; ++Time)
+        {
+            MenuInput Input;
+            Input.m_bIsActive = true;
+            Input.*Button = BUTTON_PRESSED | BUTTON_HELD;
+            Pressed.Update(Input, kFrame);
+            Pressed.Update({}, kFrame);
+        }
+    };
+
+    FakeOptionView View;
+    Menu Home(View, true, {});
+    const SystemSaveData& Saved = *View.m_Settings;
+    Home.Start();
+
+    // Brightness: seen at once, but only kept when the player decides.
+    Press(Home, &MenuInput::m_KeyDown, kScreenRow);
+    Press(Home, &MenuInput::m_KeyDecide, 2);
+    CHECK(View.m_BrightnessPage == 5);
+    Press(Home, &MenuInput::m_KeyRight, 2);
+    CHECK(View.m_BrightnessPage == 7 && View.m_SeenBrightness == 7);
+    Press(Home, &MenuInput::m_KeyCancel);
+    CHECK(!View.m_BrightnessPage && View.m_SeenBrightness == 5 && View.m_Shown.m_Which == OptionPage::Screen);
+    Press(Home, &MenuInput::m_KeyDecide);
+    Press(Home, &MenuInput::m_KeyLeft, 7);
+    CHECK(View.m_SeenBrightness == 0);
+    Press(Home, &MenuInput::m_KeyDecide);
+
+    // The size of the window, with a mark at the one that it has.
+    Press(Home, &MenuInput::m_KeyDown);
+    Press(Home, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Dialog.size() == 3 && View.m_DialogChosen == 2 && View.m_Dialog[2].m_bIsMarked);
+    Press(Home, &MenuInput::m_KeyUp);
+    Press(Home, &MenuInput::m_KeyDecide);
+    CHECK(View.m_Dialog.empty() && View.m_Rows[1].m_Size == OptionWindowSize({ 1600, 900 }));
+    CHECK(View.m_Stored == 0);
+    Press(Home, &MenuInput::m_KeyCancel);
+    CHECK(View.Answer(true) == kSaveChanges);
+    Home.Update({}, kFrame);
+    Home.Update({}, kFrame);
+    CHECK(View.m_Stored == 1 && Saved.m_WindowWidth == 1600 && Saved.m_WindowHeight == 900 && Saved.m_Brightness == 0);
+
+    // The ways to hold a pad go round; the third for the right hand is the last. With it comes the other stick.
+    Press(Home, &MenuInput::m_KeyDown, kControlsRow - kScreenRow);
+    Press(Home, &MenuInput::m_KeyDecide, 2);
+    CHECK(View.m_Pad && View.m_Pad->m_Layout == 0 && View.m_Pad->m_Columns[0][0].m_Text == 30076800);
+    Press(Home, &MenuInput::m_KeyLeft);
+    CHECK(View.m_Pad->m_Layout == 6 && View.m_Pad->m_Columns[0][0].m_Text == -1);
+    CHECK(!View.m_Pad->m_Columns[0][5].m_bIsShown && View.m_Pad->m_Columns[2][0].m_bIsShown);
+    Press(Home, &MenuInput::m_KeyCancel);
+    CHECK(View.Answer(true) == kSaveLayout);
+    Home.Update({}, kFrame);
+    CHECK(!View.m_Pad && View.m_Stored == 2 && Saved.m_PadLayout == 6 && Saved.m_ExchangesSticks == 1);
+
+    // Who holds it with one hand cannot choose the buttons.
+    Press(Home, &MenuInput::m_KeyUp, 2);
+    CHECK(View.m_Shown.m_Chosen == 7 && !View.m_Rows[7].m_bIsUsable);
+    Press(Home, &MenuInput::m_KeyDecide);
+    CHECK(!View.m_Pad);
+    View.m_Settings->m_PadLayout = 0;
+
+    // The player's own: jumping goes to the button of the map, which is asked about, and then something has none.
+    FakeOptionView Own;
+    Menu Buttons(Own, true, {});
+    Buttons.Start();
+    Press(Buttons, &MenuInput::m_KeyDown, kControlsRow);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    Press(Buttons, &MenuInput::m_KeyDown, 7);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    CHECK(Own.m_Pad && Own.m_Pad->m_Layout == 7 && Own.m_Pad->m_Column == 0 && Own.m_Pad->m_Row == 0);
+    CHECK(!Own.m_Pad->m_Columns[0][5].m_bIsShown && Own.m_Pad->m_Columns[1][2].m_bIsShown);
+    Press(Buttons, &MenuInput::m_KeyRight);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    CHECK(Own.m_Dialog.size() == 11 && Own.m_Dialog[2].m_NameText == 30077500);
+    Press(Buttons, &MenuInput::m_KeyDown, 2);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    CHECK(Own.Answer(true) == kIsTaken);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.m_Dialog.empty() && Own.m_Pad->m_Columns[1][0].m_Text == 30077500 && Own.m_Pad->m_Columns[2][4].m_Text == -1);
+    Press(Buttons, &MenuInput::m_KeyCancel);
+    CHECK(Own.Answer(false) == kHasGaps);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.Answer(true) == kGoOn);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.m_Pad && Own.m_Stored == 0);
+    Press(Buttons, &MenuInput::m_KeyDown, 2);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    CHECK(Own.Answer(true) == kHasGaps);
+    Buttons.Update({}, kFrame);
+    CHECK(!Own.m_Pad && Own.m_Stored == 1 && Own.m_Settings->m_PadLayout == 7);
+    CHECK(Own.m_Settings->m_ActionButtons[0] == 9 && Own.m_Settings->m_ActionButtons[9] == kNothing);
+
+    // A key: Escape leaves it as it is, some keys cannot be had, and one that is there twice cannot be saved.
+    Press(Buttons, &MenuInput::m_KeyDown);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    CHECK(Own.m_Shown.m_bIsKeys && Own.m_Rows[0].m_Sign == 245u);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    CHECK(Own.m_AskedKey == uint8_t{ 1 });
+    Own.m_PressedKey = static_cast<uint8_t>(KeyCode::Kanji);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.Answer(true) == kRefused && Own.m_AskedKey);
+    Own.m_PressedKey = static_cast<uint8_t>(KeyCode::Escape);
+    Buttons.Update({}, kFrame);
+    CHECK(!Own.m_AskedKey && Own.m_Rows[0].m_Sign == 245u);
+    Own.m_PressedKey.reset();
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    Own.m_PressedKey = uint8_t{ 2 };
+    Buttons.Update({}, kFrame);
+    Own.m_PressedKey.reset();
+    CHECK(Own.m_Rows[0].m_Sign == 246u && Own.m_Rows[0].m_bIsNoticed && Own.m_Rows[1].m_bIsNoticed && !Own.m_Rows[2].m_bIsNoticed);
+    Press(Buttons, &MenuInput::m_KeyCancel);
+    CHECK(Own.Answer(true) == kSaveChanges);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.Answer(true) == kTwice);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.m_Shown.m_bIsKeys && Own.m_Stored == 1);
+    Press(Buttons, &MenuInput::m_KeyDown);
+    Press(Buttons, &MenuInput::m_KeyDecide);
+    Own.m_PressedKey = uint8_t{ 1 };
+    Buttons.Update({}, kFrame);
+    Own.m_PressedKey.reset();
+    Press(Buttons, &MenuInput::m_KeyCancel);
+    Own.Answer(true);
+    Buttons.Update({}, kFrame);
+    Buttons.Update({}, kFrame);
+    CHECK(Own.m_Stored == 2 && Own.m_Settings->m_WalkKeys[0] == 2 && Own.m_Settings->m_WalkKeys[1] == 1);
+    CHECK(!Own.m_Shown.m_bIsKeys && Own.m_Shown.m_Chosen == 8);
+
+    // On another keyboard the keys lie elsewhere, and come back.
+    static constexpr uint32_t kAzerty = 1;
+    static constexpr uint32_t kQwertz = 2;
+    CHECK(MoveKeyToKeyboard(static_cast<uint8_t>(KeyCode::W), 0, kAzerty) == static_cast<uint8_t>(tp::hid::GetLetterKey('z')));
+    CHECK(MoveKeyToKeyboard(static_cast<uint8_t>(KeyCode::A), 0, kAzerty) == static_cast<uint8_t>(KeyCode::Q));
+
+    for (uint32_t Key = 1; Key <= tp::hid::kLastKeyCode; ++Key)
+    {
+        const auto Usual = static_cast<uint8_t>(Key);
+        const uint8_t German = MoveKeyToKeyboard(Usual, 0, kQwertz);
+        const bool IsOnBoth = Key != static_cast<uint32_t>(KeyCode::Oem8) && Key != static_cast<uint32_t>(KeyCode::Oem5) &&
+                              Key != static_cast<uint32_t>(KeyCode::Unknown0xFF);
+        CHECK(!IsOnBoth || MoveKeyToKeyboard(German, kQwertz, 0) == Usual);
+        CHECK(!IsOnBoth || MoveKeyToKeyboard(MoveKeyToKeyboard(Usual, 0, kAzerty), kAzerty, 0) == Usual);
+    }
+}
 
 static void TestOptionMenu(void)
 {
@@ -4599,6 +4858,21 @@ static void TestFlagPoints(void)
     Boxes.SetActive(13001, true);
     Boxes.EndMap();
     CHECK(!FindAt(Player) && Targets.GetTargets().empty());
+
+    // For the signs on the maps it does not matter what the scripts say, nor which part of the story it is.
+    CHECK(!Boxes.HasPlaceHere(FlagPoint::kSavePoint));
+
+    for (const char* const pMap : { "A_MAP_01", "b_map_01", "a_map_21" })
+    {
+        Boxes.BeginMap(pMap);
+        CHECK(Boxes.HasPlaceHere(FlagPoint::kSavePoint) && Boxes.HasPlaceHere(Boat.m_Kind) && !Boxes.HasPlaceHere(FlagPoint::kPort));
+    }
+
+    for (const char* const pMap : { "a_map_03", "a_mop_01", "a_map_001", "" })
+    {
+        Boxes.BeginMap(pMap);
+        CHECK(!Boxes.HasPlaceHere(FlagPoint::kSavePoint));
+    }
 }
 
 /** @brief On the way to ending E there is no new game, and a message says so. */
@@ -8137,6 +8411,7 @@ int main(void)
     TestSaveMenu();
     TestOptionSettings();
     TestOptionMenu();
+    TestOptionOverlays();
     TestGameOver();
     TestFlagPoints();
     TestInput();

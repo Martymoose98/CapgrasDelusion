@@ -17,8 +17,7 @@
 
 /**
  * @brief Menu number 9 on the screen: the shop's name, the buttons, the list with the explanation of the marked thing, the sum and the
- * money, and the question (ShopBaseWidget and its parts). Not built: the pictures of the kinds of things (0x1404C5850), the bar beside the
- * list, the colour of a value that goes down, and that the gauges go away meanwhile (0x140456210).
+ * money, and the question (ShopBaseWidget and its parts).
  */
 class ShopScreen final : public MenuScreen, public ShopMenuView
 {
@@ -59,6 +58,7 @@ private:
         Pack_Font,
         Pack_Texts,
         Pack_Colors,
+        Pack_Icon,
         Pack_Materials, // only where weapons are made better
         Pack_Count,
     };
@@ -76,11 +76,13 @@ private:
         tp::tanda::CompositionNode* m_pLine = nullptr; // under the marked one
         tp::tanda::CompositionNode* m_pLess = nullptr; // the two arrows beside the count
         tp::tanda::CompositionNode* m_pMore = nullptr;
+        tp::tanda::CompositionNode* m_pIcon = nullptr; // what kind of thing it is
     };
 
     bool CreatePicture(void);
     Button CreateButton(const tp::tanda::CompositionNode& Owner, const char* Layer, int32_t Text);
     void ShowRow(const Row& Shown, const ShopRow* pRow, bool IsMarked, ShopMode Mode);
+    void ShowScrollBar(size_t First, size_t Count) const;
 
     /** @brief The three values of a weapon: beside those of the one in the hand, or of its own next level. In 0x1404C8953 (read). */
     void ShowWeapon(ShopMode Mode, const ShopRow* pRow);
@@ -111,6 +113,7 @@ private:
     int32_t FindButtonAt(float X, float Y) const override;
     int32_t FindPlaceAt(float X, float Y) const override;
     int32_t FindAnswerAt(float X, float Y) const override;
+    int32_t FindCountArrowAt(float X, float Y) const override;
     bool IsConfirmAt(float X, float Y) const override;
     void PlaySe(ShopSound Sound) override;
     void ShowForged(int32_t Item, int32_t OldLevel) override;

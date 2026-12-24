@@ -87,6 +87,38 @@ bool Swapchain::Initialize(Device& Owner, const ObjectName& Name, const Swapchai
     return static_cast<bool>(m_RenderTarget);
 }
 
+bool Swapchain::Resize(Device& Owner, uint32_t Width, uint32_t Height, std::span<const RefPtr<RenderTargetView>> Others)
+{
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> Context;
+    Owner.GetDirect3D().GetImmediateContext(&Context);
+    Context->OMSetRenderTargets(0, nullptr, nullptr);
+
+    for (const RefPtr<RenderTargetView>& View : Others)
+    {
+        View->ReleaseView();
+    }
+
+    m_RenderTarget->ReleaseView();
+    m_BackBuffer->ReleaseBackBuffer();
+    Context->Flush(); // it frees what nobody holds any more
+
+    const HRESULT Result =
+        m_Swapchain->ResizeBuffers(m_Desc.m_BufferCount, Width, Height, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH);
+
+    if (SUCCEEDED(Result))
+    {
+        m_Desc.m_Width = Width;
+        m_Desc.m_Height = Height;
+    }
+    else
+    {
+        capgras::Log("the back buffers keep their size: 0x%08lX", Result);
+    }
+
+    return m_BackBuffer->InitializeBackBuffer(Owner, ObjectName("BackBuffer_0"), *this) &&
+           m_RenderTarget->Initialize(Owner, *m_BackBuffer) && SUCCEEDED(Result);
+}
+
 bool Swapchain::Present(void)
 {
     return SUCCEEDED(m_Swapchain->Present(0, DXGI_PRESENT_TEST)) && SUCCEEDED(m_Swapchain->Present(1, 0));

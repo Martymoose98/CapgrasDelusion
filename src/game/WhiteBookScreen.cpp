@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <string>
 #include <utility>
 
 #include "capgras/Log.h"
@@ -11,6 +12,7 @@
 #include "game/MapInfoWindow.h"
 #include "game/MenuParts.h"
 #include "game/MiniMap.h"
+#include "game/TaskSound.h"
 #include "game/TextDataMan.h"
 #include "game/UIManager.h"
 #include "libtp/fwk/ResourceManager.h"
@@ -95,6 +97,7 @@ bool WhiteBookScreen::OnInitialize(State)
     }
 
     m_Tab = m_Tab == Tab::Fragments && !GameProgress::GetInstance().HasFragment() ? Tab::Maps : m_Tab;
+    m_Tab = m_Purpose != Purpose::Reading ? Tab::Maps : m_Tab;
     m_bCloses = false;
     m_Tools.PlaySe(BookSound::Open);
     m_Back->PlayMarker("open", true);
@@ -104,6 +107,7 @@ bool WhiteBookScreen::OnInitialize(State)
     m_Pages[static_cast<size_t>(m_Tab)]->PlayMarker("open", true);
     GetTab().Open();
     GetTab().ShowBox();
+    BeginStory();
 
     return true;
 }
@@ -179,7 +183,7 @@ bool WhiteBookScreen::CreatePicture(void)
     // The last tag is there only with something behind it: 0x140527580 (read at its caller).
     for (const char* const pLayer : { "husen_07", "off_husen_07", "key_txt" })
     {
-        BookTools::SetShown(*m_pTags, pLayer, GameProgress::GetInstance().HasFragment());
+        BookTools::SetShown(*m_pTags, pLayer, GameProgress::GetInstance().HasFragment() || m_Purpose != Purpose::Reading);
     }
 
     for (tp::rhi::RefPtr<tp::rhi::CommandList>& List : m_Lists)
@@ -303,6 +307,176 @@ void WhiteBookScreen::Close(void)
     m_Help.Hide();
 }
 
+// ---- Two scenes -------------------------------------------------------------------------------------------------------------------
+
+/** @brief The composition with everything on a page. */
+CompositionNode* WhiteBookScreen::FindWords(size_t Page) const
+{
+    return m_Pages[Page]->FindComposition((std::string("menu_") + kTabNames[Page].m_Name).c_str());
+}
+
+/** @brief The same marker for a composition and all in it that have one, for the lists of a page go by themselves. */
+static void PlayInAll(CompositionNode& Root, const char* Marker, bool Restarts)
+{
+    Root.PlayMarker(Marker, Restarts);
+
+    for (const auto& pChild : Root.GetChildren())
+    {
+        if (auto* const pInner = dynamic_cast<CompositionNode*>(pChild.get()))
+        {
+            PlayInAll(*pInner, Marker, Restarts);
+        }
+    }
+}
+
+void WhiteBookScreen::BeginStory(void)
+{
+    m_Step = Step::Wait;
+    m_StepSeconds = 0.0f;
+
+    if (m_Purpose != Purpose::FadingIn)
+    {
+        return;
+    }
+
+    for (size_t Page = 0; Page < kTabs; ++Page)
+    {
+        m_Font.SetText(*m_pTags, kTabNames[Page].m_TextLayer, {});
+
+        if (CompositionNode* const pWords = FindWords(Page))
+        {
+            PlayInAll(*pWords, "hide", false);
+        }
+    }
+
+    m_Tools.HideBox();
+}
+
+/**
+ * @brief The seven parts of 0x1404763E0 and of 0x1404B2140, of which the first, the second and the last were read; the others are taken to
+ * be like them. In all of them words fade line by line, which the markers of a page do.
+ *
+ * Not built: the noise over the picture at the end (event_flash_performance), and that a list of several pages is gone through.
+ */
+void WhiteBookScreen::UpdateStory(float DeltaSeconds)
+{
+    static constexpr float kBeforeFading = 0.8f; // seconds
+    static constexpr float kAfterTag = 0.1f;
+    static constexpr float kAfterWords = 0.8f;
+
+    const bool FadesOut = m_Purpose == Purpose::FadingOut;
+    const auto Page = static_cast<size_t>(m_Tab);
+    const std::string Name = kTabNames[Page].m_Name;
+    CompositionNode* const pWords = FindWords(Page);
+    TaskSound& Sounds = TaskSound::GetInstance();
+    m_StepSeconds += DeltaSeconds;
+
+    const auto Begin = [this](Step Next)
+    {
+        m_Step = Next;
+        m_StepSeconds = 0.0f;
+    };
+
+    if (m_bCloses || pWords == nullptr || !m_pPaper->IsAtMarker("hide"))
+    {
+        return;
+    }
+
+    const auto BeginTag = [&]
+    {
+        m_pTags->PlayMarker((Name + (FadesOut ? "_delete" : "_restore")).c_str(), true);
+        Sounds.PlaySe(FadesOut ? "se_core_sys_woosh" : "se_core_sys_woosh_2");
+        Begin(Step::Tag);
+    };
+
+    const auto BeginWords = [&]
+    {
+        PlayInAll(*pWords, FadesOut ? "delete" : "restore", true);
+        Sounds.PlaySe(FadesOut ? "se_core_sys_disap_cont" : "se_core_sys_disap_title_2");
+        Begin(Step::Words);
+    };
+
+    switch (m_Step)
+    {
+    case Step::Wait:
+        if (FadesOut && m_StepSeconds > kBeforeFading)
+        {
+            BeginWords();
+        }
+        else if (!FadesOut)
+        {
+            m_Tools.SetText(*m_pTags, kTabNames[Page].m_TextLayer, kTabNames[Page].m_Text);
+            BeginTag();
+        }
+
+        break;
+
+    case Step::Words:
+        if (pWords->IsAtMarker(FadesOut ? "hide" : "show"))
+        {
+            Sounds.PlaySe(FadesOut ? "se_core_sys_disap_title" : "se_core_sys_disap_period");
+
+            if (FadesOut)
+            {
+                BeginTag();
+            }
+            else
+            {
+                Begin(Step::Rest);
+            }
+        }
+
+        break;
+
+    case Step::Tag:
+        // Of those that come back only the first one ends at the name alone (measured).
+        if (m_pTags->IsAtMarker((Name + (FadesOut ? "_delete_show" : "_restore_show")).c_str()) ||
+            (!FadesOut && m_pTags->IsAtMarker(Name.c_str())))
+        {
+            if (FadesOut)
+            {
+                m_Font.SetText(*m_pTags, kTabNames[Page].m_TextLayer, {});
+                Begin(Step::Rest);
+            }
+            else
+            {
+                BeginWords();
+            }
+        }
+
+        break;
+
+    case Step::Rest:
+        if (m_StepSeconds <= (FadesOut ? kAfterTag : kAfterWords))
+        {
+            break;
+        }
+
+        if (Page + 1 == kTabs)
+        {
+            Close();
+
+            if (FadesOut)
+            {
+                Sounds.PlaySe("se_core_sys_dend_wsh");
+            }
+
+            break;
+        }
+
+        TurnTo(static_cast<Tab>(Page + 1), true);
+        Begin(Step::Wait);
+
+        if (CompositionNode* const pNext = FadesOut ? nullptr : FindWords(Page + 1))
+        {
+            PlayInAll(*pNext, "hide", false);
+        }
+
+        m_Tools.HideBox();
+        break;
+    }
+}
+
 // ---- A frame ---------------------------------------------------------------------------------------------------------------------
 
 void WhiteBookScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
@@ -314,7 +488,11 @@ void WhiteBookScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
 
     const MenuInput& Input = m_Input.GetMenuInput();
 
-    if (IsListening())
+    if (m_Purpose != Purpose::Reading)
+    {
+        UpdateStory(Frame.m_DeltaSeconds);
+    }
+    else if (IsListening())
     {
         BookTab& Shown = GetTab();
         const bool HasInfo = MapInfoWindow::GetInstance().IsOpen();
@@ -333,7 +511,7 @@ void WhiteBookScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
     {
         m_Help.Hide(); // the paper has its own
     }
-    else if (!m_bCloses)
+    else if (!m_bCloses && m_Purpose == Purpose::Reading)
     {
         m_Help.Show(GetTab().GetHelp());
     }

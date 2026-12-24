@@ -21,6 +21,17 @@ enum AutoBattle : size_t
     AutoBattle_Count = 6,
 };
 
+/** @brief What the characters of the player can wear, by the numbers of the save. */
+enum Clothes : uint32_t
+{
+    Clothes_Usual,
+    Clothes_Kabuki,
+    Clothes_Samurai,
+    Clothes_Android,      // for each another one of them
+    Clothes_OtherAndroid, // only for Kaine
+    Clothes_Count,
+};
+
 /**
  * @brief The start of the save file: the settings, and what the game keeps across its save files. Retail works with a copy at 0x1411FDF80.
  * The settings are those of the options' menu (0x140496170, read), with 0 and 1 for off and on and 1 to 10 for the camera's bars.
@@ -35,8 +46,11 @@ struct SystemSaveData
     char m_ForbiddenName[0x20];  // +0x08: a new game may not take it; the one that was given up for ending D (inferred)
     uint32_t m_Difficulty;       // +0x28
     uint8_t m_Unread2C[4];
-    uint32_t m_Clothes[3];       // +0x30: of the player before and after the years between, and of Kaine
-    uint8_t m_Unread3C[0x28];
+    uint32_t m_Clothes[3];       // +0x30, Clothes: two for the player, by which models he has, and one for Kaine
+    uint32_t m_EmilsClothes;     // +0x3C
+    uint8_t m_Unread40[0x10];
+    uint8_t m_HasClothes[Clothes_Count]; // +0x50: which of them the player can choose (0x1403B3C60, read)
+    uint8_t m_Unread55[0xF];
     uint8_t m_HasBlood;          // +0x64, of the player: no menu has it, but 0x1406C7B90 and nine more places ask for it
     uint8_t m_Unread65[3];
     uint32_t m_LayoutVersion;    // +0x68
@@ -108,7 +122,8 @@ struct SystemSaveData
     uint8_t m_ActionKeys[15];    // +0x134, KeyCode: the same for the keyboard
     uint8_t m_WalkKeys[4];       // +0x143, KeyCode: forward, back, left, right
     uint8_t m_OtherKeys[7];      // +0x147, KeyCode
-    uint8_t m_Unread14E[6];
+    uint8_t m_Unread14E[5];
+    uint8_t m_HasEmilsOrbs;      // +0x153: another look for the balls of magic
     uint8_t m_HidesTargetMark;   // +0x154
     uint8_t m_Unread155[0x18];
     uint8_t m_CameraSwingDelay;  // +0x16D
@@ -121,7 +136,7 @@ struct SystemSaveData
     uint8_t m_Unread18E[0x7FC2];
     uint8_t m_SwitchButton;      // +0x8150, ours, as the next one: InputBindings::StoreSwitchButton. 0, as in retail's files: the usual one
     uint8_t m_SwitchKey;         // +0x8151, InputBindings::StoreSwitchKey
-    uint8_t m_Unread8152;
+    uint8_t m_HasOwnWindow;      // +0x8152, ours: OptionValue_OwnWindow or not, as the next one
     uint8_t m_StrikesAll;        // +0x8153, ours: OptionValue_StrikesAll or not. In the game's own files there is nothing here
     uint32_t m_Checksum;         // +0x8154, the sum of all bytes before it
 
@@ -141,6 +156,7 @@ static_assert(offsetof(SystemSaveData, m_WalkKeys) == 0x143 && offsetof(SystemSa
 static_assert(offsetof(SystemSaveData, m_ActionButtons) == 0x125 && offsetof(SystemSaveData, m_ActionKeys) == 0x134);
 static_assert(offsetof(SystemSaveData, m_StrikesAll) == 0x8153 && offsetof(SystemSaveData, m_HasAccomplishedD) == 0x18C);
 static_assert(offsetof(SystemSaveData, m_SwitchButton) == 0x8150 && offsetof(SystemSaveData, m_SwitchKey) == 0x8151);
+static_assert(offsetof(SystemSaveData, m_HasClothes) == 0x50 && offsetof(SystemSaveData, m_HasEmilsOrbs) == 0x153);
 static_assert(offsetof(SystemSaveData, m_Checksum) == 0x8154 && sizeof(SystemSaveData) == 0x8158);
 
 /**

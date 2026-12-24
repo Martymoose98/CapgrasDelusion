@@ -68,6 +68,22 @@ void FlagPoints::TakeFiles(void)
     }
 }
 
+/** @brief a_center_village_01, b_center_village_01 and a_center_village_21 are one place: only the first letter and the tens differ. */
+static bool IsSamePlace(std::string Map, std::string Other)
+{
+    static constexpr size_t kShortest = 3;
+
+    if (Map.size() != Other.size() || Map.size() < kShortest)
+    {
+        return false;
+    }
+
+    Map[0] = Other[0];
+    Map[Map.size() - 2] = Other[Other.size() - 2];
+
+    return _stricmp(Map.c_str(), Other.c_str()) == 0;
+}
+
 void FlagPoints::BeginMap(const std::string& MapName)
 {
     TakeFiles();
@@ -77,6 +93,7 @@ void FlagPoints::BeginMap(const std::string& MapName)
     {
         const std::string Map(Candidate.m_Point.m_Map, strnlen(Candidate.m_Point.m_Map, sizeof(Candidate.m_Point.m_Map)));
         Candidate.m_bIsHere = _stricmp(Map.c_str(), MapName.c_str()) == 0;
+        Candidate.m_bIsNear = IsSamePlace(Map, MapName);
     }
 }
 
@@ -87,6 +104,7 @@ void FlagPoints::EndMap(void) noexcept
         Hide(Old);
         Old.m_bIsActive = false;
         Old.m_bIsHere = false;
+        Old.m_bIsNear = false;
     }
 
     m_RestSeconds = 0.0f;
@@ -112,6 +130,22 @@ void FlagPoints::SetActive(int32_t Number, bool IsActive)
             Hide(Changed);
         }
     }
+}
+
+std::vector<const FlagPoint*> FlagPoints::FindOthers(int32_t Number) const
+{
+    const FlagPoint* const pHere = Find(Number);
+    std::vector<const FlagPoint*> Others;
+
+    for (const Place& Other : m_Places)
+    {
+        if (pHere != nullptr && Other.m_bIsActive && Other.m_Point.m_Kind == pHere->m_Kind && Other.m_Point.m_Number != Number)
+        {
+            Others.push_back(&Other.m_Point);
+        }
+    }
+
+    return Others;
 }
 
 static CVector GetVector(const float (&Place)[4]) noexcept
@@ -207,9 +241,9 @@ std::string FlagPoints::GetName(int32_t Number, const CTextDataMan& Texts, const
     return Name;
 }
 
-bool FlagPoints::HasSavePointHere(void) const noexcept
+bool FlagPoints::HasPlaceHere(uint32_t Kind) const noexcept
 {
-    return std::ranges::any_of(m_Places, [](const Place& One) { return One.m_bIsHere && One.m_Point.m_Kind == FlagPoint::kSavePoint; });
+    return std::ranges::any_of(m_Places, [Kind](const Place& One) { return One.m_bIsNear && One.m_Point.m_Kind == Kind; });
 }
 
 std::optional<int32_t> FlagPoints::FindUsable(void) const noexcept

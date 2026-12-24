@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <iterator>
+
+#include "game/OptionOverlay.h"
 
 static constexpr int32_t kMost = 10; // of every bar
 static constexpr int32_t kOn = 6750000;
@@ -30,6 +33,23 @@ static constexpr OptionValue kDetails[] = { { 0, 30400400 }, { 1, 30400300 }, { 
 
 // The last text is the one for two speakers: what is played here is always mixed for those (0x1403C86F0 asks the device, read).
 static constexpr OptionValue kOutputs[] = { { 0, 6750400 }, { 4, 30071600 }, { 1, 6750500 } };
+
+// The third one has another name for each of them, and the last is only for one.
+static constexpr OptionValue kClothesOfPlayer[] = { { Clothes_Usual, 1520000 },
+                                                    { Clothes_Kabuki, 1520100 },
+                                                    { Clothes_Samurai, 1520200 },
+                                                    { Clothes_Android, 1503200 } };
+static constexpr OptionValue kClothesOfAdult[] = { { Clothes_Usual, 1520000 },
+                                                   { Clothes_Kabuki, 1520100 },
+                                                   { Clothes_Samurai, 1520200 },
+                                                   { Clothes_Android, 1503300 } };
+static constexpr OptionValue kClothesOfKaine[] = { { Clothes_Usual, 1520000 },
+                                                   { Clothes_Kabuki, 1520100 },
+                                                   { Clothes_Samurai, 1520200 },
+                                                   { Clothes_Android, 1503400 },
+                                                   { Clothes_OtherAndroid, 1503500 } };
+static constexpr OptionValue kClothesOfEmil[] = { { Clothes_Usual, 1520000 }, { Clothes_Kabuki, 1520100 }, { Clothes_Samurai, 1520200 } };
+static constexpr OptionValue kOrbs[] = { { 0, 1501900 }, { 1, 1501800 } };
 
 #define OPTION_AT(Member) static_cast<uint16_t>(offsetof(SystemSaveData, Member)), static_cast<uint8_t>(sizeof(SystemSaveData::Member))
 #define OPTION_AT_INDEX(Member, Index) static_cast<uint16_t>(offsetof(SystemSaveData, Member) + (Index)), uint8_t{ 1 }
@@ -75,7 +95,7 @@ static constexpr OptionField kFields[] = {
     { 30060600, OptionPage::Camera, OptionForm::Bar, OPTION_AT(m_CameraLockOnSpeed), 1, {} },
     { 30060700, OptionPage::Camera, OptionForm::Text, OPTION_AT(m_CameraShakes), 0, kSwitch },
     { 30060800, OptionPage::Camera, OptionForm::Text, OPTION_AT(m_CameraTurningPulls), 0, kSwitch },
-    { 1505000, OptionPage::Camera, OptionForm::Text, OPTION_AT(m_ExchangesSticks), 0, {} },
+    { OptionText_CameraStick, OptionPage::Camera, OptionForm::Text, OPTION_AT(m_ExchangesSticks), 0, {} },
 
     { OptionText_Brightness, OptionPage::Screen, OptionForm::Bar, OPTION_AT(m_Brightness), 0, {} },
     { 30063600, OptionPage::Screen, OptionForm::Text, OPTION_AT(m_WindowMode), 0, kWindowModes },
@@ -102,6 +122,12 @@ static constexpr OptionField kFields[] = {
     { 30073500, OptionPage::AutoBattle, OptionForm::Text, OPTION_AT_INDEX(m_AutoBattle, AutoBattle_WeaponSwitch), 0, kSwitch },
     { OptionText_AutoMagic, OptionPage::AutoBattle, OptionForm::Text, OPTION_AT_INDEX(m_AutoBattle, AutoBattle_Magic), 0, kSwitch },
     { 30073400, OptionPage::AutoBattle, OptionForm::Text, OPTION_AT_INDEX(m_AutoBattle, AutoBattle_Guard), 0, kSwitch },
+
+    { 1502400, OptionPage::Clothes, OptionForm::Text, offsetof(SystemSaveData, m_Clothes[0]), sizeof(uint32_t), 0, kClothesOfPlayer },
+    { 1502500, OptionPage::Clothes, OptionForm::Text, offsetof(SystemSaveData, m_Clothes[1]), sizeof(uint32_t), 0, kClothesOfAdult },
+    { 1502600, OptionPage::Clothes, OptionForm::Text, offsetof(SystemSaveData, m_Clothes[2]), sizeof(uint32_t), 0, kClothesOfKaine },
+    { 1502700, OptionPage::Clothes, OptionForm::Text, OPTION_AT(m_EmilsClothes), 0, kClothesOfEmil },
+    { OptionText_Orbs, OptionPage::Clothes, OptionForm::Text, OPTION_AT(m_HasEmilsOrbs), 0, kOrbs },
 };
 
 #undef OPTION_AT_INDEX
@@ -192,8 +218,31 @@ static bool IsPartOfHud(const OptionField& Field) noexcept
     return std::ranges::find(kParts, Field.m_NameText) != std::end(kParts);
 }
 
+/** @brief Whether the player has what a value stands for: clothes have to be found or bought. 0x1403B3C60 (read). */
+static bool HasOptionValue(const SystemSaveData& Settings, const OptionField& Field, int32_t Value) noexcept
+{
+    if (Field.m_Page != OptionPage::Clothes || Value == Clothes_Usual)
+    {
+        return true;
+    }
+
+    if (Field.m_NameText == OptionText_Orbs)
+    {
+        return Settings.m_HasClothes[Clothes_Kabuki] != 0 || Settings.m_HasClothes[Clothes_Samurai] != 0;
+    }
+
+    return Settings.m_HasClothes[Value] != 0;
+}
+
 bool CanChangeOption(const SystemSaveData& Settings, const OptionField& Field, bool IsLeft, bool IsFromHome) noexcept
 {
+    if (Field.m_Page == OptionPage::Clothes)
+    {
+        const auto Has = [&](const OptionValue& Value) { return HasOptionValue(Settings, Field, Value.m_Value); };
+
+        return std::ranges::count_if(Field.m_Values, Has) > 1;
+    }
+
     const bool IsTitlesOnly =
         Field.m_NameText == OptionText_Voice || Field.m_NameText == OptionText_Text || Field.m_NameText == OptionText_OtherMusic;
 
@@ -260,7 +309,14 @@ void ChangeOption(SystemSaveData& Settings, const OptionField& Field, bool IsLef
     // One that is in no list, as the player's own graphics, leads to the nearest end.
     const auto Count = static_cast<int32_t>(Field.m_Values.size());
     const int32_t Place = FindOptionValue(Settings, Field);
-    const int32_t Next = Place < 0 ? (IsLeft ? 0 : Count - 1) : (Place + Step + Count) % Count;
+    int32_t Next = Place < 0 ? (IsLeft ? 0 : Count - 1) : (Place + Step + Count) % Count;
+
+    // The first value is always there, so this ends.
+    while (!HasOptionValue(Settings, Field, Field.m_Values[static_cast<size_t>(Next)].m_Value))
+    {
+        Next = (Next + Step + Count) % Count;
+    }
+
     PutOption(Settings, Field, Field.m_Values[static_cast<size_t>(Next)].m_Value);
 
     if (Field.m_NameText == OptionText_Preset)
@@ -273,8 +329,44 @@ void ChangeOption(SystemSaveData& Settings, const OptionField& Field, bool IsLef
     }
 }
 
+/** @brief The part of the settings from the first button to the last key. */
+static constexpr size_t kButtonsStart = offsetof(SystemSaveData, m_ActionButtons);
+static constexpr size_t kButtonsEnd = offsetof(SystemSaveData, m_OtherKeys) + sizeof(SystemSaveData::m_OtherKeys);
+
+/** @brief 0x140494A70 (read): with a way to hold the pad that is for one hand comes the stick of that hand. */
+static void CopyControls(const SystemSaveData& From, SystemSaveData& To) noexcept
+{
+    static constexpr uint8_t kFirstOfRightHand = 4;
+    static constexpr uint8_t kLastOfRightHand = 6;
+    static constexpr uint8_t kOwn = 7;
+
+    if (From.m_PadLayout != kOwn && From.m_PadLayout != To.m_PadLayout)
+    {
+        To.m_ExchangesSticks = From.m_PadLayout >= kFirstOfRightHand && From.m_PadLayout <= kLastOfRightHand ? 1 : 0;
+    }
+
+    To.m_PadLayout = From.m_PadLayout;
+    std::ranges::copy(From.m_ActionButtons, std::begin(To.m_ActionButtons));
+    std::ranges::copy(From.m_ActionKeys, std::begin(To.m_ActionKeys));
+    std::ranges::copy(From.m_WalkKeys, std::begin(To.m_WalkKeys));
+    std::ranges::copy(From.m_OtherKeys, std::begin(To.m_OtherKeys));
+}
+
 bool IsOptionPageChanged(OptionPage Page, const SystemSaveData& Left, const SystemSaveData& Right) noexcept
 {
+    if (Page == OptionPage::Controls)
+    {
+        const auto* const pLeft = reinterpret_cast<const uint8_t*>(&Left);
+        const auto* const pRight = reinterpret_cast<const uint8_t*>(&Right);
+
+        return Left.m_PadLayout != Right.m_PadLayout || !std::equal(pLeft + kButtonsStart, pLeft + kButtonsEnd, pRight + kButtonsStart);
+    }
+
+    if (Page == OptionPage::Screen && (Left.m_WindowWidth != Right.m_WindowWidth || Left.m_WindowHeight != Right.m_WindowHeight))
+    {
+        return true;
+    }
+
     if (Page == OptionPage::Difficulty)
     {
         return Left.m_Difficulty != Right.m_Difficulty;
@@ -293,6 +385,28 @@ void CopyOptionPage(OptionPage Page, const SystemSaveData& From, SystemSaveData&
         return;
     }
 
+    if (Page == OptionPage::Controls)
+    {
+        CopyControls(From, To);
+        return;
+    }
+
+    if (Page == OptionPage::Screen)
+    {
+        To.m_WindowWidth = From.m_WindowWidth;
+        To.m_WindowHeight = From.m_WindowHeight;
+    }
+
+    // On another keyboard the keys stay where they are, so their numbers change. 0x140495180 (read).
+    if (Page == OptionPage::Language && From.m_KeyboardLayout != To.m_KeyboardLayout)
+    {
+        for (size_t Row = 0; Row < kOptionKeyCount; ++Row)
+        {
+            uint8_t& Key = *FindOptionKey(To, Row);
+            Key = MoveKeyToKeyboard(Key, To.m_KeyboardLayout, From.m_KeyboardLayout);
+        }
+    }
+
     for (const OptionField& Field : kFields)
     {
         if (Field.m_Page == Page)
@@ -309,6 +423,17 @@ void ResetOptionPage(OptionPage Page, const SystemSaveData& NewPlayer, SystemSav
     const uint32_t Text = Settings.m_TextLanguage;
 
     CopyOptionPage(Page, NewPlayer, Settings);
+
+    if (Page == OptionPage::Controls)
+    {
+        Settings.m_ExchangesSticks = 0;
+
+        for (size_t Row = 0; Row < kOptionKeyCount; ++Row)
+        {
+            uint8_t& Key = *FindOptionKey(Settings, Row);
+            Key = MoveKeyToKeyboard(Key, 0, Settings.m_KeyboardLayout);
+        }
+    }
 
     // What the home cannot change it does not reset either.
     if (IsFromHome)

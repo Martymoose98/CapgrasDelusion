@@ -215,10 +215,7 @@ static void AttachArrows(const BookTools& Tools, const CompositionNode& Content,
     menu_parts::Attach(Content, (Tools.m_pLook->m_DownLayer + Suffix).c_str(), *Tools.m_pArrow, Tools.m_pLook->m_Down);
 }
 
-/**
- * @brief Arrows and bar, only beside what has more lines than are seen. The bar is as long as the share of them (0x140467A20, read): the
- * time of its composition says how far down its end is. How far down it begins is inferred, as in the options.
- */
+/** @brief Arrows and bar, only beside what has more lines than are seen. */
 static void ShowScrollBar(const BookLook& Look, const CompositionNode& Content, const std::string& Suffix, int32_t First, int32_t Seen,
                           int32_t Count, bool IsShown)
 {
@@ -247,13 +244,7 @@ static void ShowScrollBar(const BookLook& Look, const CompositionNode& Content, 
 
     if (HasMore)
     {
-        const auto Whole = static_cast<float>(Count);
-        pBar->SetTimeShare(static_cast<float>(Seen) / Whole);
-
-        if (NodeBase* const pMoved = pBar->Find("bar"))
-        {
-            pMoved->SetOffset({ 0.0f, pBar->GetSize().m_Y * static_cast<float>(First) / Whole });
-        }
+        menu_parts::MoveScrollBar(*pBar, static_cast<size_t>(First), static_cast<size_t>(Seen), static_cast<size_t>(Count));
     }
 }
 

@@ -94,7 +94,7 @@ void MiniMap::CreatePicture(const AreaMap& Map)
     m_pFrame = pAround != nullptr ? pAround->FindComposition("map_space") : nullptr;
     CompositionNode* const pPlace = m_pFrame != nullptr ? m_pFrame->FindComposition("map_img") : nullptr;
 
-    if (pPlace == nullptr || !m_Picture.Create(Map, *pPlace, *m_Pack, *m_pIcons, *m_pFont))
+    if (pPlace == nullptr || !m_Picture.Create(Map, m_Number, AreaPicture::Use::Small, *pPlace, *m_Pack, *m_pIcons, *m_pFont))
     {
         capgras::Log("the small map number %d cannot be shown", m_Number);
         m_Root.reset();

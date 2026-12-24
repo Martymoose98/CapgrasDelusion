@@ -1,5 +1,8 @@
 #include "libtp/gx/GxRenderSystem.h"
 
+#include <utility>
+
+#include "capgras/Log.h"
 #include "libtp/gx/GxCentral.h"
 
 namespace tp::gx
@@ -56,8 +59,34 @@ void GxRenderSystem::Finalize(void)
     m_Device.reset();
 }
 
+void GxRenderSystem::Resize(void)
+{
+    const uint32_t Width = std::exchange(m_WantedWidth, 0);
+    const uint32_t Height = std::exchange(m_WantedHeight, 0);
+    const rhi::SwapchainDesc& Now = m_Swapchain->GetDesc();
+
+    if (Width == 0 || Height == 0 || (Width == Now.m_Width && Height == Now.m_Height))
+    {
+        return;
+    }
+
+    // What this frame has recorded still draws into the old ones: it is replayed first, and nobody sees it.
+    m_Device->KickQueue();
+    m_Device->WaitIdle();
+
+    const rhi::RefPtr<rhi::RenderTargetView>& LinearView = m_LinearBackBufferTargets->GetTargets().front();
+    const bool IsDone = m_Swapchain->Resize(*m_Device, Width, Height, { &LinearView, 1 });
+    LinearView->Initialize(*m_Device, m_Swapchain->GetBackBuffer(), rhi::GetSrgbFormat(Now.m_Format));
+
+    if (IsDone)
+    {
+        capgras::Log("the picture has %u x %u now", Width, Height);
+    }
+}
+
 void GxRenderSystem::ReadyToNextFrame(void)
 {
+    Resize();
     GxCentral::GetInstance().ReadyToNextFrame();
     m_Device->ReportDebugMessages();
 }

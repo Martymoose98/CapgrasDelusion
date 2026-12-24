@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "capgras/Log.h"
+#include "game/BookTabs.h"
 #include "game/CItemDatabase.h"
 #include "game/GameProgress.h"
 #include "game/MapInfoWindow.h"
@@ -23,6 +24,7 @@ using tp::fwk::tanda::RenderProcessDefault;
 using tp::gx::GxRenderSystem;
 using tp::tanda::CompositionNode;
 using tp::tanda::NodeBase;
+using tp::tanda::Vector2;
 
 static constexpr tp::tanda::Vector2 kCanvasSize = { 1920.0f, 1080.0f };
 
@@ -101,7 +103,8 @@ bool ShopScreen::OnInitialize(State)
                                                 RenderProcessDefault::kShaderPackName,
                                                 GetFontPackName(m_Font.m_Language),
                                                 CTextDataMan::kCommonPackName,
-                                                ui_colors::kPackName };
+                                                ui_colors::kPackName,
+                                                menu_parts::kIconPackName };
 
         std::transform(std::begin(Names), std::end(Names), m_Packs.begin(),
                        [](const char* pName) { return tp::fwk::ResourceManager::GetInstance().Load(pName); });
@@ -206,6 +209,12 @@ bool ShopScreen::CreatePicture(void)
         New.m_pLine = menu_parts::Attach(*New.m_pNode, "decision_line_l", *m_Packs[Pack_Line], menu_parts::kShopLine);
         New.m_pLess = menu_parts::Attach(*New.m_pNode, "arrow_black_left", *m_Packs[Pack_Arrow], menu_parts::kBlackArrowLeft);
         New.m_pMore = menu_parts::Attach(*New.m_pNode, "arrow_black_right", *m_Packs[Pack_Arrow], menu_parts::kBlackArrowRight);
+        New.m_pIcon = menu_parts::Attach(*New.m_pNode, "menu_icon", *m_Packs[Pack_Icon], menu_parts::kIcon);
+
+        if (New.m_pIcon != nullptr)
+        {
+            New.m_pIcon->PlayMarker("normal"); // without one its time runs on to where it is pale
+        }
     }
 
     menu_parts::Attach(*m_pList, "arrow_black_up", *m_Packs[Pack_Arrow], menu_parts::kBlackArrowUp);
@@ -230,21 +239,7 @@ bool ShopScreen::CreatePicture(void)
         pMaterials->PlayMarker("hide");
     }
 
-    capgras::NotBuilt(0x1404C5850, "shops: the pictures of the kinds of things, and the bar beside the list");
-
-    const std::pair<const CompositionNode*, const char*> Hidden[] = {
-        { m_pList, "scroll_bar" },
-        { m_pList, "scroll_top" },
-        { m_pList, "scroll_bottom" },
-    };
-
-    for (const auto& [pOwner, pLayer] : Hidden)
-    {
-        if (NodeBase* const pNode = pOwner->Find(pLayer))
-        {
-            pNode->SetVisible(false);
-        }
-    }
+    ShowScrollBar(0, 0);
 
     for (CompositionNode* const pPart : { m_pName, m_pChoice, m_pSelect, m_pConfirm, m_pQuestion })
     {
@@ -396,6 +391,33 @@ std::string ShopScreen::FormatAmount(int32_t Amount) const
     return Text;
 }
 
+/** @brief The picture in front of a thing: by its kind, and for a weapon by the weapon's. 0x1404C5850 (read). */
+static const char* FindIcon(const ItemRecord& Thing, int32_t Item)
+{
+    struct KindIcon
+    {
+        uint32_t m_Flags;
+        const char* m_Name;
+    };
+
+    static constexpr KindIcon kIcons[] = {
+        { ItemRecord::Flag_Usable, "icon_set.item_01_drug" },
+        { ItemRecord::Flag_Garden, "icon_set.item_04_farm" },
+        { ItemRecord::Flag_Fishing, "icon_set.item_03_fish" },
+        { ItemRecord::Flag_Material, "icon_set.item_02_material" },
+        { ItemRecord::Flag_Key | ItemRecord::Flag_Map, "icon_set.item_05_special" },
+    };
+
+    if (const snow::WeaponSpec* const pWeapon = WeaponMan::GetInstance().FindSpec(WeaponMan::GetWeaponOfItem(Item)))
+    {
+        return BookWeaponPage::GetIcon(*pWeapon);
+    }
+
+    const auto Found = std::ranges::find_if(kIcons, [&Thing](const KindIcon& One) { return (Thing.m_Flags & One.m_Flags) != 0; });
+
+    return Found != std::end(kIcons) ? Found->m_Name : nullptr;
+}
+
 void ShopScreen::ShowRow(const Row& Shown, const ShopRow* pRow, bool IsMarked, ShopMode Mode)
 {
     const std::optional<ItemRecord> Record = pRow != nullptr ? WeaponMan::GetInstance().FindThing(pRow->m_Item) : std::nullopt;
@@ -441,6 +463,32 @@ void ShopScreen::ShowRow(const Row& Shown, const ShopRow* pRow, bool IsMarked, S
     if (Shown.m_pLine != nullptr)
     {
         Shown.m_pLine->PlayMarker(IsMarked ? "open" : "hide");
+    }
+
+    BookTools::ShowIcon(Shown.m_pIcon, FindIcon(*Record, pRow->m_Item));
+
+    if (Shown.m_pIcon != nullptr && Shown.m_pIcon->IsAtMarker("select_show") != IsMarked)
+    {
+        Shown.m_pIcon->PlayMarker(IsMarked ? "select_show" : "normal");
+    }
+}
+
+/** @brief Only beside a list that has more rows than are seen. */
+void ShopScreen::ShowScrollBar(size_t First, size_t Count) const
+{
+    const bool HasMore = Count > static_cast<size_t>(kRows);
+
+    for (const char* const pLayer : { "scroll_bar", "scroll_top", "scroll_bottom" })
+    {
+        if (NodeBase* const pNode = m_pList->Find(pLayer))
+        {
+            pNode->SetVisible(HasMore);
+        }
+    }
+
+    if (CompositionNode* const pBar = HasMore ? m_pList->FindComposition("scroll_bar") : nullptr)
+    {
+        menu_parts::MoveScrollBar(*pBar, First, static_cast<size_t>(kRows), Count);
     }
 }
 
@@ -517,13 +565,16 @@ void ShopScreen::ShowMaterials(const ShopRow* pRow)
         return;
     }
 
-    const auto Write = [this, pPanel](const char* Layer, const std::string& Name, const std::string& Needed, const std::string& Owned)
+    const std::optional<ui_colors::TextColor> Grey = ui_colors::Find(*m_Packs[Pack_Colors], ui_colors::kGreyOnPaper);
+    const auto Write = [this, pPanel, &Grey](const char* Layer, const std::string& Name, const std::string& Needed,
+                                             const std::string& Owned, bool IsEnough = true)
     {
         if (const CompositionNode* const pLine = pPanel->FindComposition(Layer))
         {
             m_Font.SetText(*pLine, "item_txt", Name);
             m_Font.SetText(*pLine, "need_num_txt", Needed);
             m_Font.SetText(*pLine, "have_num_txt", Owned);
+            ui_colors::Set(*pLine, "have_num_txt", IsEnough ? std::nullopt : Grey);
         }
     };
 
@@ -540,8 +591,9 @@ void ShopScreen::ShowMaterials(const ShopRow* pRow)
         {
             if (const ItemRecord* const pRecord = CItemDatabase::GetInstance().Find(Need.m_Item))
             {
-                Write(kLineLayers[Line++], m_Texts.Get(pRecord->m_NameText), std::to_string(Need.m_Count),
-                      std::to_string(GameProgress::GetInstance().GetItemCount(Need.m_Item)));
+                const int32_t Owned = GameProgress::GetInstance().GetItemCount(Need.m_Item);
+                Write(kLineLayers[Line++], m_Texts.Get(pRecord->m_NameText), std::to_string(Need.m_Count), std::to_string(Owned),
+                      Owned >= static_cast<int32_t>(Need.m_Count));
             }
         }
     }
@@ -570,9 +622,13 @@ void ShopScreen::ShowRows(ShopMode Mode, std::span<const ShopRow> Rows, int32_t 
                 Mode);
     }
 
+    ShowScrollBar(static_cast<size_t>(First), Rows.size());
+
     // An empty list says so in its first row, which has nothing else then.
     if (Rows.empty())
     {
+        BookTools::ShowIcon(m_Rows.front().m_pIcon, nullptr);
+
         static constexpr const char* kNumbers[] = { "money_num", "unit_txt", "select_num", "have_num", "kakko_l_txt", "kakko_r_txt",
                                                       "level_num" };
 
@@ -678,6 +734,34 @@ int32_t ShopScreen::FindPlaceAt(float X, float Y) const
     const auto Found = std::ranges::find_if(m_Rows, IsUnder);
 
     return Found != m_Rows.end() ? static_cast<int32_t>(Found - m_Rows.begin()) : -1;
+}
+
+int32_t ShopScreen::FindCountArrowAt(float X, float Y) const
+{
+    const Vector2 Point = { X * kCanvasSize.m_X, Y * kCanvasSize.m_Y };
+
+    // The file has a larger area round each arrow for the pointer.
+    for (const Row& One : m_Rows)
+    {
+        const auto IsUnder = [&One, &Point](const char* Layer, const CompositionNode* pArrow)
+        {
+            const CompositionNode* const pArea = One.m_pNode->FindComposition(Layer);
+
+            return pArrow != nullptr && pArrow->IsVisible() && pArea != nullptr && pArea->Contains(Point);
+        };
+
+        if (One.m_pNode->IsVisible() && IsUnder("hit_arrow_left", One.m_pLess))
+        {
+            return -1;
+        }
+
+        if (One.m_pNode->IsVisible() && IsUnder("hit_arrow_right", One.m_pMore))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 bool ShopScreen::IsConfirmAt(float X, float Y) const

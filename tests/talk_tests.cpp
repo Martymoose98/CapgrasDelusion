@@ -3,6 +3,7 @@
  * Ours: the texts in here are written for the test. A failed check prints its line; the exit code is the number of failures.
  */
 #include <array>
+#include <bitset>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "game/AreaMaps.h"
+#include "game/MapSigns.h"
 #include "game/BookParts.h"
 #include "game/ButtonSigns.h"
 #include "game/CCaptionText.h"
@@ -934,6 +936,7 @@ public:
     int32_t FindPlaceAt(float, float) const override { return -1; }
     int32_t FindAnswerAt(float, float) const override { return -1; }
     bool IsConfirmAt(float, float) const override { return false; }
+    int32_t FindCountArrowAt(float, float) const override { return m_Arrow; }
     void PlaySe(ShopSound Sound) override { m_LastSound = Sound; }
 
     int32_t m_Title = -1;
@@ -946,6 +949,7 @@ public:
     int32_t m_First = 0;
     int32_t m_Marked = 0;
     int32_t m_Sum = 0;
+    int32_t m_Arrow = 0; // under the pointer
     ShopSound m_LastSound = ShopSound::Back;
 };
 
@@ -1024,6 +1028,17 @@ static void TestShop(void)
     CHECK(View.m_Sum == 0 && View.m_LastSound == ShopSound::Count);
     Press(&MenuInput::m_KeyLeft);
     CHECK(View.m_Sum == 300);
+
+    // The arrows beside the count do the same for the pointer, and a click elsewhere does nothing.
+    Press(&MenuInput::m_MouseLeft);
+    CHECK(View.m_Sum == 300);
+    View.m_Arrow = -1;
+    Press(&MenuInput::m_MouseLeft);
+    CHECK(View.m_Sum == 150);
+    View.m_Arrow = 1;
+    Press(&MenuInput::m_MouseLeft);
+    CHECK(View.m_Sum == 300);
+    View.m_Arrow = 0;
 
     // 500 more can be paid.
     Press(&MenuInput::m_KeyDown);
@@ -1115,6 +1130,49 @@ static void TestAreaMaps(void)
             CHECK(IsNear((To.m_X - From.m_X) * Width, -std::sin(Turn)) && IsNear((To.m_Y - From.m_Y) * Height, std::cos(Turn)));
         }
     }
+}
+
+/** @brief Some names on the maps come with the flags of the story, and some ways, too. */
+static void TestMapSigns(void)
+{
+    static constexpr int32_t kLeft = 1;
+    static constexpr int32_t kNorth = 37;
+    static constexpr int32_t kForest = 30;
+    static constexpr int32_t kPortsFlag = 685;
+    static constexpr int32_t kForestFlag = 524;
+    static constexpr int32_t kSecondWay = 2;
+
+    GameProgress& Progress = GameProgress::GetInstance();
+    Progress.StartNewGame();
+
+    const AreaMap& North = *AreaMap::Get(kNorth);
+    const AreaMap& Forest = *AreaMap::Get(kForest);
+    CHECK(map_signs::GetNames(North, kNorth, false, kLeft) == North.m_LeftNames);
+    CHECK(map_signs::GetNames(Forest, kForest, false, kLeft)[1] == 0 && Forest.m_LeftNames[1] != 0);
+    CHECK(!map_signs::IsWayKnown(kForest, false, kSecondWay) && map_signs::IsWayKnown(kForest, false, 1));
+    CHECK(map_signs::IsWayKnown(kForest, true, kSecondWay) && map_signs::GetClient() < 0);
+
+    // The two sets of flags are not mixed up.
+    Progress.SetFlag(GameProgress::Set::Game, kForestFlag, true);
+    CHECK(!map_signs::IsWayKnown(kForest, false, kSecondWay));
+    Progress.SetFlag(GameProgress::Set::Snow, kForestFlag, true);
+    CHECK(map_signs::IsWayKnown(kForest, false, kSecondWay));
+    CHECK(map_signs::GetNames(Forest, kForest, false, kLeft) == Forest.m_LeftNames);
+
+    Progress.SetFlag(GameProgress::Set::Game, kPortsFlag, true);
+    const AreaMap::Names Later = map_signs::GetNames(North, kNorth, false, kLeft);
+    CHECK(Later[0] != North.m_LeftNames[0] && Later[0] != 0 && Later[1] == North.m_LeftNames[1]);
+    Progress.StartNewGame();
+
+    // Every kind of shop has a picture of its own.
+    std::bitset<map_signs::kShops + 1> Pictures;
+
+    for (size_t Kind = 0; Kind < map_signs::kShops; ++Kind)
+    {
+        Pictures.set(static_cast<size_t>(map_signs::GetPicture(static_cast<map_signs::Shop>(Kind))));
+    }
+
+    CHECK(Pictures.count() == map_signs::kShops && !Pictures.test(0));
 }
 
 /** @brief A picture that is cut by a mask keeps its points where they were. */
@@ -1477,6 +1535,7 @@ static void TestQuests(void)
 {
     static constexpr int32_t kFlags[] = { 1001, 1002, 1003 };
     static constexpr int32_t kLostFlag = 1010;
+    static constexpr int32_t kOfferFlag = 1020;
     static constexpr int16_t kNone = QuestStep::kNoItem;
 
     struct File
@@ -1490,7 +1549,12 @@ static void TestQuests(void)
     } Data;
 
     Data.m_Quests[0].m_IsThere = -1;
-    Data.m_Quests[1] = { 1, 7000000, {}, kLostFlag, 3, offsetof(File, m_Steps) };
+    Data.m_Quests[1].m_IsThere = 1;
+    Data.m_Quests[1].m_TitleText = 7000000;
+    Data.m_Quests[1].m_OfferFlag = kOfferFlag;
+    Data.m_Quests[1].m_LostFlag = kLostFlag;
+    Data.m_Quests[1].m_StepCount = 3;
+    Data.m_Quests[1].m_StepsOffset = offsetof(File, m_Steps);
     Data.m_Steps[0] = { kFlags[0], 100, {}, { 5, 6, kNone, kNone }, { 2, 1, 0, 0 } };
     Data.m_Steps[1] = { kFlags[1], QuestStep::kNoText, {}, { kNone, kNone, kNone, kNone }, {} };
     Data.m_Steps[2] = { kFlags[2], 300, {}, { kNone, kNone, kNone, kNone }, {} };
@@ -1506,8 +1570,16 @@ static void TestQuests(void)
     const auto SetFlag = [&Progress](int32_t Flag, bool IsOn) { Progress.SetFlag(GameProgress::Set::Game, Flag, IsOn); };
     CHECK(Quests.GetState(0) == State::NotBegun && Quests.GetState(1) == State::NotBegun && Quests.GetDoneShare() == 0);
 
+    // Somebody has it to give from its flag on, but nobody is sent there twice, and not for one that goes on already.
+    CHECK(!Quests.IsOffered(1));
+    SetFlag(kOfferFlag, true);
+    CHECK(Quests.IsOffered(1) && !Quests.IsOffered(0));
+    Progress.GetData().m_MediatedQuest = 1;
+    CHECK(!Quests.IsOffered(1));
+    Progress.GetData().m_MediatedQuest = -1;
+
     SetFlag(kFlags[0], true);
-    CHECK(Quests.GetState(1) == State::Running);
+    CHECK(Quests.GetState(1) == State::Running && !Quests.IsOffered(1));
     std::vector<QuestTable::Step> Steps = Quests.GetSteps(1);
     CHECK(Steps.size() == 3 && Steps[0].m_Needs.size() == 2 && Steps[0].m_Needs[0].m_Item == 5 && Steps[0].m_Needs[0].m_Count == 2);
     CHECK(Steps[1].m_Needs.empty() && QuestTable::FindLastStep(Steps) == std::optional<size_t>(0));
@@ -1668,6 +1740,7 @@ int main(void)
     TestQuickMenu();
     TestShop();
     TestAreaMaps();
+    TestMapSigns();
     TestQuests();
     TestWords();
     TestBook();

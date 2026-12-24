@@ -50,8 +50,9 @@ struct KeyConfigTypeParam
 {
     static constexpr uint32_t kTypeId = 0xB1AC210B;
 
-    uint8_t m_PadButtons[ButtonSigns::kActionCount]; // the first of several kinds
-    uint8_t m_Unread0F[0x69];
+    static constexpr size_t kKinds = 8; // the usual one, three for the left hand, three for the right one, and one that nobody asks for
+
+    uint8_t m_PadButtons[kKinds][ButtonSigns::kActionCount];
     uint8_t m_Keys[ButtonSigns::kActionCount];       // +0x78
     uint8_t m_OtherKeys[ButtonSigns::kOtherKeyCount];
 };
@@ -88,7 +89,12 @@ void ButtonSigns::SetFiles(const tp::res::ResourcePack& Signs, const tp::res::Re
 
     if (pDefaults != nullptr)
     {
-        std::copy(std::begin(pDefaults->m_PadButtons), std::end(pDefaults->m_PadButtons), m_Usual.m_PadButtons.begin());
+        for (size_t Layout = 0; Layout < kLayoutCount; ++Layout)
+        {
+            std::ranges::copy(pDefaults->m_PadButtons[Layout], m_Layouts[Layout].begin());
+        }
+
+        m_Usual.m_PadButtons = m_Layouts[0];
         std::copy(std::begin(pDefaults->m_Keys), std::end(pDefaults->m_Keys), m_Usual.m_Keys.begin());
         std::copy(std::begin(pDefaults->m_OtherKeys), std::end(pDefaults->m_OtherKeys), m_Usual.m_OtherKeys.begin());
         SetSettings(m_bHasSettings ? m_Settings : m_Usual);
@@ -117,11 +123,21 @@ void ButtonSigns::SetSettings(const Settings& Value) noexcept
     m_bHasSettings = true;
 }
 
+uint32_t ButtonSigns::GetSignOfButton(uint8_t Button) noexcept
+{
+    static constexpr uint32_t kSigns[] = { 118, 119, 117, 116, 103, 100, 102, 101, 113, 112, 106, 107, 104, 105, 110, 111 };
+    static constexpr uint8_t kNoButton = 0xFF;
+
+    if (Button == kNoButton)
+    {
+        return kNoSign;
+    }
+
+    return Button < std::size(kSigns) ? kSigns[Button] : kNothing;
+}
+
 uint32_t ButtonSigns::GetSignOfAction(size_t Action) const noexcept
 {
-    // Which of the pad's signs a button of the settings has (the table at 0x14008ED34, read).
-    static constexpr uint32_t kSignOfButton[] = { 118, 119, 117, 116, 103, 100, 102, 101, 113, 112, 106, 107, 104, 105, 110, 111 };
-    static constexpr uint8_t kNoButton = 0xFF;
 
     if (Action >= kActionCount)
     {
@@ -135,14 +151,7 @@ uint32_t ButtonSigns::GetSignOfAction(size_t Action) const noexcept
         return Key < kKeySignCount ? kFirstKey + Key : kNothing;
     }
 
-    const uint8_t Button = m_Settings.m_PadButtons[Action];
-
-    if (Button == kNoButton)
-    {
-        return kNoSign;
-    }
-
-    return Button < std::size(kSignOfButton) ? kSignOfButton[Button] : kNothing;
+    return GetSignOfButton(m_Settings.m_PadButtons[Action]);
 }
 
 uint32_t ButtonSigns::GetSignOfPlace(uint32_t Place) const noexcept

@@ -51,6 +51,19 @@ public:
     bool IsNameInputClosed(void) const;
 
     /** @brief Number 13. @param IsFromHome over a map, which stands still meanwhile */
+    /**
+     * @brief Where the player wants to go from a place of travelling: a menu for harbours, wells and the way to a save, and for lifts and
+     * the like a list as in a talk. 0x1403B94C0 (read). The function SelectWarpPoint of the map's script gets the answer, 0x1403B9320
+     * (read).
+     * @return false when there is nowhere to go
+     */
+    bool OpenTravel(int32_t Here);
+    bool IsTravelOpen(void) const;
+
+    /** @brief The two maps with the client of the quest that the player was sent to. 0x1400CCF70 (read). */
+    void OpenQuestMap(void);
+    bool IsQuestMapOpen(void) const;
+
     void OpenOptions(bool IsFromHome);
     bool IsOptionsDone(void) const;
 
@@ -107,7 +120,7 @@ public:
     /** @brief Whether the home menu, one of its lists, the book, the large map or a shop is there: menus under which the whole game stands still. */
     bool IsPlayersMenuOpen(void) const;
 
-    /** @brief Whether a menu wants the gauges away: a paper does, and the book while its lower half is seen. */
+    /** @brief Whether a menu wants the gauges away: a paper and a shop (0x140456210) do, and the book while its lower half is seen. */
     bool HidesGauges(void) const;
 
     /** @brief Whether the home menu opens by itself when the player turns to another window. Ours: retail always does it. */
@@ -134,19 +147,21 @@ private:
     HomeWish FindHomeWish(const MenuInput& Input, float DeltaSeconds);
 
     /**
-     * @brief The four lists that have buttons of their own: things, and three kinds of weapons. After the years between, one of the two ways
-     * to press such a button, short and long, takes the last weapon of its kind at once; the setting says which. 0x14070D4C0 (read).
+     * @brief The four lists that have buttons of their own: things, and three kinds of weapons. Once all three can be used, one of the two
+     * ways to press such a button, short and long, takes the last weapon of its kind at once; the setting says which. 0x14070D4C0 (read).
      */
     void UpdateQuickLists(const MenuInput& Input, float DeltaSeconds);
 
     /** @brief The options that the home has opened: what follows them. */
     void UpdateOptions(void);
+    void UpdateTravel(void);
     void UpdateLoad(void);
 
     /** @brief Closes the menus that are over by themselves: the book, the magic on the buttons and the pages about playing. */
     void UpdateBook(void);
 
     bool m_bLoadsOverMap = false; // the menu of the save files is open over a map
+    int32_t m_TravelsFrom = 0; // 0x1443649F8
     bool m_bIsHomeAsked = false; // from its opening until the choice was looked at
     bool m_bOpensWithoutFocus = false;
     bool m_bWasWindowActive = false;

@@ -60,7 +60,10 @@ static_assert(sizeof(SystemCbShadowGenerate) == 96);
 class PassShadow
 {
 public:
-    static constexpr uint32_t kMapSize = 2048; // System +0x51A8, set in its constructor (read)
+    static constexpr uint32_t kUsualMapSize = 2048; // System +0x51A8, set in its constructor (read)
+
+    /** @brief The player's option, for every pass: 4096, 2048 or 1024 from the next Record on. System's slot 34 (read at its callers). */
+    static void SetMapSize(uint32_t Size) noexcept { s_MapSize = Size; }
 
     /** @brief 0x1408B6200 (read). */
     bool Initialize(rhi::Device& Device);
@@ -95,6 +98,7 @@ private:
         std::array<rhi::RefPtr<rhi::ConstantBufferView>, kFramesInFlight> m_Constants;
     };
 
+    bool CreateMaps(rhi::Device& Device);
     void WriteConstants(const SunShadowSettings& Settings, const ShadowCamera& Camera, const SunCascades& Cascades,
                         const K_MATH::CVector& Direction, uint32_t FrameSlot);
 
@@ -103,6 +107,9 @@ private:
     rhi::RefPtr<rhi::Buffer> m_ReadConstants;
     rhi::RefPtr<rhi::ConstantBufferView> m_ReadView;
     uint32_t m_CascadeCount = 1;
+    uint32_t m_MapSize = kUsualMapSize; // of the maps that are there
+
+    static inline uint32_t s_MapSize = kUsualMapSize;
 };
 
 } // namespace tp::rs

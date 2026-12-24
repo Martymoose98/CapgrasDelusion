@@ -797,6 +797,7 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     }
     else if (Name == "--detail")
     {
+        m_bChoosesDetail = true;
         m_Detail.m_bEnabled = strcmp(Value, "full") != 0;
         m_Detail.m_Scale = m_Detail.m_bEnabled ? strtof(Value, nullptr) : 1.0f;
 

@@ -3,6 +3,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
+#include <optional>
 #include <vector>
 
 #include <Windows.h>
@@ -54,6 +56,21 @@ static_assert(sizeof(LaunchParams) == 88);
 static_assert(offsetof(LaunchParams, m_Title) == 0x20 && offsetof(LaunchParams, m_ShowCommand) == 0x40);
 static_assert(offsetof(LaunchParams, m_bBorderless) == 0x55);
 
+/** @brief How the window is to be from now on. */
+struct WindowRequest
+{
+    enum class Kind : uint32_t
+    {
+        WholeScreen, // without a frame, over the largest 16:9 area of the monitor, whatever size the picture has
+        Frameless,   // without a frame, as large as the picture
+        Framed,
+    };
+
+    Kind m_Kind = Kind::Framed;
+    int32_t m_Width = 0; // of the picture
+    int32_t m_Height = 0;
+};
+
 /**
  * @brief The Windows side of a libtp program: one window, whose messages the process's main thread pumps while the game runs on a
  * thread of its own. Class name and virtual functions are retail's (RTTI, vtable 0x140CDF498); slots 5, 6, 9 and 10 are not
@@ -82,6 +99,12 @@ public:
 
     HWND GetWindow(void) const noexcept { return m_hWindow; }
 
+    /** @brief The one that runs; null in a program without a window. Ours: retail asks the window for it. */
+    static Application* GetRunning(void) noexcept { return s_pRunning; }
+
+    /** @brief Another size or kind of window, from any thread; the message pump carries it out. 0x1407BE2C0 (read). */
+    void RequestWindow(const WindowRequest& Request);
+
 protected:
     /** @brief Slot 0: before the window exists; may change the parameters. */
     virtual bool OnInitialize(LaunchParams&) { return true; }
@@ -105,9 +128,14 @@ protected:
 
 private:
     bool CreateMainWindow(void);
+    void ChangeWindow(void);
     static LRESULT CALLBACK WindowProcedure(HWND hWindow, UINT Message, WPARAM wParam, LPARAM lParam);
     static void GameMainThreadEntry(void* Argument);
 
+    static inline std::atomic<Application*> s_pRunning = nullptr;
+
+    std::mutex m_RequestLock;
+    std::optional<WindowRequest> m_WindowRequest;
     std::atomic<bool> m_bCloseRequested = false;
     bool m_bCloseDone = false;
     std::atomic<bool> m_bRunning = false;

@@ -9,6 +9,7 @@
 #include "game/CStateLive.h"
 #include "game/CStateScript.h"
 #include "game/HeadLook.h"
+#include "game/MapSigns.h"
 #include "game/ScriptState.h"
 #include "game/ViewCone.h"
 
@@ -128,6 +129,10 @@ public:
     /** @brief From how near the player can speak to them. +0x16DDC, which slot 417 (0x1401EE220) gives. */
     void SetTalkDistance(float Distance) noexcept { m_TalkDistance = Distance; }
 
+    /** @brief What they sell, for the maps, or none. 0x14019FDE0 and 0x14019F640 (read). */
+    void SetShop(std::optional<map_signs::Shop> Kind) noexcept { m_Shop = Kind; }
+    const std::optional<map_signs::Shop>& GetShop(void) const noexcept { return m_Shop; }
+
     /** @brief Where they look: a talk leads it (0x1401EF2D0), or a script. */
     HeadLook& GetHeadLook(void) noexcept { return m_HeadLook; }
 
@@ -152,6 +157,7 @@ private:
 
     std::array<int32_t, kTalkCount> m_Talks = { kNoTalk, kNoTalk }; // +0x15A48, 0x768 bytes apart
     std::array<TalkCallback, kTalkCount> m_TalkCallbacks;           // +0x15A50 of the same
+    std::optional<map_signs::Shop> m_Shop;                          // +0x150CB and +0x150CC
     bool m_bIsBusy = false;
     float m_TalkDistance = 0.0f;                                    // +0x16DDC
     bool m_bIsSpokenTo = false;

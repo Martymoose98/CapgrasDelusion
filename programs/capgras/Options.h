@@ -62,6 +62,7 @@ struct Options
     std::optional<float> m_Ev;      // none: what the stage and the picture give
     std::optional<StageId> m_Stage; // whose surroundings a map gets; none: its own
     tp::gx::LodOption m_Detail;     // how near a mesh has to be for its finest level of detail
+    bool m_bChoosesDetail = false;  // else the player's settings say it
     ModelChoice m_Model;
     std::optional<int32_t> m_Radio; // a number of the radio that is heard over the viewed map
     std::optional<int32_t> m_Talk;  // the same for a talk
