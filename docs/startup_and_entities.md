@@ -247,9 +247,12 @@ dynamic-resolution code has the same limits (`renderer.md` section 6).
 | 3 | 0x14070C950 | at the start: with the argument 1 it takes 0x140710980 as its step function (+0x60), and clears its records |
 | 4 | 0x14070C9F0 | at the end: lets go of the map (0x140710050) and clears the same records |
 | 5 | 0x1403F2280 | asks for its end, if it is active; the base's |
-| 6 | 0x14070CAA0 | every frame: calls the step function, then updates three objects that are only there at times |
-| 7 | 0x14070CB60 | after the update of all tasks: the late part of two of them, and two countdowns |
-| 8 | 0x14070CBD0 | hands over what is to be drawn: the level, the player, the sky, the actors, the bullets |
+| 6 | 0x14070CAA0 | every frame: calls the step function, then updates what is only there at times: the fishing menu, fishing, the garden |
+| 7 | 0x14070CB60 | after the update of all tasks: the late part of the last two, then `snow::GameAchievementManager` and `snow::GamePresenceManager` |
+| 8 | 0x14070CBD0 | gives the renderer the two layers of the height fog, then hands over what is to be drawn, in this order: the level, the player, the sky, the actors, those of path scenes and of the story's scenes, the bullets, fishing, the garden; at last it waits for the jobs that draw the level and the actors |
+
+The menu is known by the name of its widget, `FishingMenuWidget`, and the two managers by theirs (type information). Fishing (0x144345B00)
+is inferred from its use of the menu, the garden (0x1443418C0) from its 3 rows of 5 places, each with a record of 24 bytes.
 
 **The grid of the actors**: 128 x 128 cells of 16 m, from -1,024 to 1,024 m in x and z. `ActorMan` has it at +0x30, for each cell the first
 actor, the last and their number, 24 bytes. An actor puts itself at the front of its cell's list (0x1400E0370) and knows its cell (+0x88,
