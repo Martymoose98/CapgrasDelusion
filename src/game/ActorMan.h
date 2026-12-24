@@ -39,6 +39,7 @@ public:
         CrateTall = 155,
         CrateSmall = 156,
         Event = 161,    // CActorEvent: a model that a script or an event places
+        DamageDummy = 165, // CActorDamageDummy: 0x1406EFC90 asks for it
         CADummy = 164,   // CActorCADummy: 0x14036F580 asks for it
         BlackHand = 183, // ActorBlackHand: 0x1405716F0 asks for it
         Box = 171,       // CActorBox
@@ -72,10 +73,7 @@ public:
     /** @brief The actors decide what to do; one that is done with everything is removed. 0x14014B490 (read). */
     void Execute(float Seconds);
 
-    /**
-     * @brief The models follow, then the actors go their way, round each other and against the level. 0x14014D890 (read). Not built: who is
-     * near is remembered for the steering of those that keep a distance (0x140148C50, +0x14BC).
-     */
+    /** @brief The models follow, then the actors go their way, round each other and against the level. 0x14014D890 (read). */
     void Update(float Seconds);
 
     /** @brief The name is the marker's in CGameTask::Draw (0x14070CBD0). */

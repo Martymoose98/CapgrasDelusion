@@ -213,6 +213,13 @@ public:
     /** @brief 168: somebody is in its way, and it tries to go on beside them. 0x14003CC50. */
     virtual void OnBlocked(CActor& /*Other*/) {}
 
+    /** @brief 169: somebody is within GetNearDistance, in every frame. */
+    virtual void OnNear(CActor& /*Other*/) {}
+
+    /** @brief How far around itself it notices others. +0x14BC; 0 for who does not care. */
+    float GetNearDistance(void) const noexcept { return m_NearDistance; }
+    void SetNearDistance(float Value) noexcept { m_NearDistance = Value; }
+
     /** @brief 210: whether another sphere is in its own. 0x1400EA570 (read). */
     bool IsTouching(const tp::K_MATH::CVector& Center, float Radius) const noexcept;
 
@@ -448,6 +455,7 @@ protected:
     tp::K_MATH::CVector m_NextWay;                     // +0x1B0
     float m_FrameSeconds = 0.0f;                       // how long this frame is
     bool m_bHasWay = false;                            // +0x1D0
+    float m_NearDistance = 0.0f;                       // +0x14BC, metres
     float m_RiseSpeed = 0.0f;                          // +0x1F4
     float m_OtherRiseSpeed_maybe = 0.0f;               // +0x244, the higher of the two counts
     float m_UnhittableTime = 0.0f;                     // +0x270, after a hit

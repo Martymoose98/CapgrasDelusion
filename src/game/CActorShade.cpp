@@ -115,6 +115,7 @@ CActorShade::CActorShade(const Build& Numbers) : m_Wishes(*this)
     m_HitRadius = Numbers.m_HitRadius;
     m_Weight = Numbers.m_Weight;
     SetBulk(Numbers.m_Bulk);
+    SetNearDistance(Numbers.m_NearDistance);
     GetNumbers().SetDistances(Numbers.m_Distances);
 }
 

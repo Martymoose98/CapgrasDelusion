@@ -10,7 +10,8 @@ CActorMachomanLeader::CActorMachomanLeader(void)
                     .m_HitRadius = 1.0f,
                     .m_Weight = 100.0f,
                     .m_Distances = { .m_AttackReach = 4.0f, .m_Roll_maybe = 8.0f, .m_Dash = 10.0f, .m_Far = 40.0f },
-                    .m_Bulk = Bulk::Middle })
+                    .m_Bulk = Bulk::Middle,
+                    .m_NearDistance = 3.0f })
 {}
 
 void CActorMachomanLeader::StartBattle(CStateMachine<CActorVehicle>& Wishes)

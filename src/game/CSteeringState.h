@@ -93,9 +93,11 @@ protected:
 class CSteeringLook : public CSteeringState
 {
 public:
-    explicit CSteeringLook(const CActor& Whom) noexcept : m_Whom(Whom.GetHandle()) {}
+    explicit CSteeringLook(const CActor& Whom) noexcept : m_Whom(Whom.GetHandle()), m_Place(Whom.GetPosition()) {}
+    explicit CSteeringLook(const tp::K_MATH::CVector& Place) noexcept : m_Place(Place) {}
 
     bool m_bGoesByMotion = true; // +0x34, or stands where it is
+    float m_NearEnough = -1.0f;  // +0x50, radians: it is done as soon as it looks there but for so much; never below 0
 
     /** @brief 0x140308230 (read). */
     void Enter(CActorVehicle& Who) override;
@@ -104,7 +106,8 @@ public:
     bool Execute(CActorVehicle& Who, float Seconds) override;
 
 private:
-    CActor::Handle m_Whom; // +0x38
+    CActor::Handle m_Whom;       // +0x38
+    tp::K_MATH::CVector m_Place; // +0x40, where that one was last, or the place itself
 };
 
 /**
@@ -170,6 +173,24 @@ public:
 
 private:
     tp::K_MATH::CVector m_Offset; // +0x70, on the circle
+};
+
+/** @brief Walks on and turns to a direction meanwhile, until it looks there. Class name from RTTI (vtable 0x140B25F00). */
+class CSteeringAvoid_Human final : public CSteeringState
+{
+public:
+    /** @param Way of the length 1. 0x140305CD0 (read) */
+    explicit CSteeringAvoid_Human(const tp::K_MATH::CVector& Way) noexcept;
+
+    /** @brief 0x140311310 with 0x140307E50 (read). */
+    void Enter(CActorVehicle& Who) override;
+
+    /** @brief 0x140306C10 (read). */
+    bool Execute(CActorVehicle& Who, float Seconds) override;
+
+private:
+    tp::K_MATH::CVector m_Way; // +0x40
+    float m_NearEnough;        // +0x50, a cosine
 };
 
 /** @brief Runs round a place, always at the same distance. Class name from RTTI (vtable 0x140B25E70). */

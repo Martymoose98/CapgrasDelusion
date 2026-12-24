@@ -72,6 +72,9 @@ public:
     /** @brief 162: 0x1401DADB0 (read). */
     void Begin(void) override;
 
+    /** @brief 353: 0x14005E910 (read). The class 43 has the same. */
+    bool BurnsInLight(void) const noexcept override { return false; }
+
     /** @brief 70: whom enemies strike. */
     uint32_t GetTargets(void) const noexcept override { return Kind_Player | Kind_Companion | Kind_Unknown10 | Kind_Unknown800; }
 

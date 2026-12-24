@@ -1,9 +1,11 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 
 #include "game/BattleSense.h"
 #include "game/CActorVehicle.h"
+#include "game/CStateBattlePatrol.h"
 #include "game/CStateMachine.h"
 
 /**
@@ -101,6 +103,10 @@ private:
     /** @brief A part of the pause: it stands, or comes nearer. */
     void SpendTime(CActorVehicle& Who, const CActor& Target);
 
+    /** @brief While it sees nobody. */
+    void Patrol(CActorVehicle& Who, float Seconds);
+    void EndPatrol(CActorVehicle& Who);
+
     /** @return whether the deed is over */
     bool Go(CActorVehicle& Who, const CActor& Target, float Seconds);
 
@@ -113,6 +119,7 @@ private:
     float m_PartSeconds = 0.0f; // Pause: until it decides that again
     float m_GoalSeconds = 0.0f; // until it looks where the target is now
     std::optional<SecondBlow> m_Second; // Attack
+    std::unique_ptr<CStateBattlePatrol_Human> m_pPatrol;
 };
 
 /** @brief The large shade. Class name from RTTI. Not built: the attack in which it rolls, and the bullets that two of its blows throw. */

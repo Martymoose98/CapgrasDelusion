@@ -383,13 +383,11 @@ static EnemyParam FindNumbers(const ActorKind& Kind, int32_t Number)
     return EnemyTables::Make(Base, Map, EnemyTables::FindRow(Map, Number), snow::GameDifficult::GetInstance().Get(), IsLate);
 }
 
-/** @brief With its numbers it begins to live. */
-static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Number)
+/** @brief Its numbers and habits. 0x1402A3F70 (read). @param FillUp also makes its life full, and takes the level */
+static void SetNumbers(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Number, bool FillUp)
 {
     const EnemyParam Numbers = FindNumbers(Kind, Number);
-    Enemy.GetNumbers().Set(Numbers, true);
-    Enemy.SetParameters(&Enemy.GetNumbers());
-    Enemy.GetRunner().SetSpeeds(Kind.m_Speeds);
+    Enemy.GetNumbers().Set(Numbers, FillUp);
 
     // The last digit of the model's name. 0x140199440 (read).
     const int32_t Variant = isdigit(static_cast<unsigned char>(Kind.m_Model.back())) != 0 ? Kind.m_Model.back() - '0' : 0;
@@ -398,9 +396,39 @@ static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Numb
                       { Numbers.m_LaterMarks[0], Numbers.m_LaterMarks[1] },
                       { Numbers.m_LifeShares[0], Numbers.m_LifeShares[1], Numbers.m_LifeShares[2] } },
                     Variant);
+}
+
+/** @brief With its numbers it begins to live. */
+static void BeginEnemy(CActorVehicle& Enemy, const ActorKind& Kind, int32_t Number)
+{
+    SetNumbers(Enemy, Kind, Number, true);
+    Enemy.SetParameters(&Enemy.GetNumbers());
+    Enemy.GetRunner().SetSpeeds(Kind.m_Speeds);
     Enemy.Begin();
     capgras::Log("%s, enemy %d: level %d, life %d", std::string(Kind.m_Model).c_str(), Number, Enemy.GetNumbers().GetLevel(),
                  Enemy.GetNumbers().GetLife());
+}
+
+void ScriptActors::ChangeNumbers(int32_t Id, int32_t Number)
+{
+    static constexpr int32_t kNumbersChanged = 0x42;
+
+    if (EnemyTables::FindRow(CScriptMan::GetInstance().GetTable(CScriptMan::Table_Map), Number) < 0)
+    {
+        return;
+    }
+
+    for (const Placed& Somebody : m_Placed)
+    {
+        auto* const pEnemy = Somebody.m_Id == Id ? dynamic_cast<CActorVehicle*>(CActor::Find(Somebody.m_Actor)) : nullptr;
+        const ActorKind* const pKind = pEnemy != nullptr ? FindActorKind(pEnemy->GetModelName()) : nullptr;
+
+        if (pKind != nullptr)
+        {
+            SetNumbers(*pEnemy, *pKind, Number, false);
+            pEnemy->HandleMessage({ kNumbersChanged });
+        }
+    }
 }
 
 CActorModelBase* ScriptActors::Put(Kind What, int32_t Number, int32_t Id, const tp::K_MATH::CMatrix& Place)

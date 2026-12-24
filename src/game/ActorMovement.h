@@ -69,6 +69,9 @@ public:
     void Move(size_t Index, float Seconds, uint32_t Frame);
 
 private:
+    /** @brief One of the list hears of those near it. 0x140148C50 (read), which retail asks as a step of its own. */
+    void TellWhoIsNear(size_t Index) const;
+
     /**
      * @brief The first one whose sphere is in the one that Move is about, once it has gone its way: the player, wherever that is, then the
      * neighbours in the list. 0x14014B7A0 (read). Not built: the one that slot 79 names (+0x1EC), who comes before the neighbours.

@@ -493,6 +493,26 @@ static StickInput GetStickTo(const tp::K_MATH::CVector& Way) noexcept
     return snow::FindStick(CameraManager::GetInstance().GetMatrix(), Way);
 }
 
+/** @brief Whether one of its blows meets something from now on until so many frames of its motion later. */
+static bool IsAboutToHit(CActorHansel& Boss, float Frames)
+{
+    static constexpr float kStep = 1.0f;
+
+    const auto Playing = Boss.GetPlayingNumber();
+
+    for (float Ahead = 0.0f; Playing.has_value() && Ahead <= Frames; Ahead += kStep)
+    {
+        CAttacker::Hits Hits;
+
+        if (Boss.GetAttacker().IsOn() && Boss.GetAttackHits(Hits, *Playing, Boss.GetMotionFrame() + Ahead))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CVector>& AfterHunt, float DeltaSeconds)
 {
     static constexpr float kNearEnough = 2.0f;
@@ -505,6 +525,7 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     const snow::ActorPlayable& Player = *snow::PlayableManager::GetInstance().GetPlayer();
     std::optional<tp::K_MATH::CVector> Nearest;
     std::optional<tp::K_MATH::CVector> Boss;
+    CActorHansel* pStriker = nullptr;
     bool IsMark = false;
 
     for (const std::unique_ptr<CActor>& Actor : ActorMan::GetInstance().GetActors())
@@ -521,7 +542,16 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
             break;
         }
 
-        const auto* const pHansel = dynamic_cast<const CActorHansel*>(Actor.get());
+        // So does a thing that the script waits to have struck: the shades that come meanwhile never end.
+        if (IsPrey && Actor->GetClassNumber() == static_cast<int32_t>(ActorMan::ClassNumber::DamageDummy))
+        {
+            Nearest = Way;
+            Boss.reset();
+            pStriker = nullptr;
+            break;
+        }
+
+        auto* const pHansel = dynamic_cast<CActorHansel*>(Actor.get());
 
         // Of two that take turns only the one without its guard: nothing hurts the other one.
         if (pHansel != nullptr && (pHansel->HasGuardUp() || pHansel->GetPhase() == CActorHansel::Phase::Statue))
@@ -532,6 +562,7 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
         if (IsPrey && (pHansel != nullptr || Actor->GetClassNumber() == static_cast<int32_t>(ActorMan::ClassNumber::GiantCycrops)))
         {
             Boss = Way;
+            pStriker = pHansel;
         }
         else if (IsPrey && (!Nearest || tp::K_MATH::GetLength(Way) < tp::K_MATH::GetLength(*Nearest)))
         {
@@ -545,6 +576,20 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     if (Boss && !IsMark && !IsInWay)
     {
         Nearest = Boss;
+    }
+
+    // Whoever plays sees a blow coming and evades it, if the magic for that is on the last button (--magic).
+    static constexpr float kReachOfBlows = 7.0f;
+    static constexpr float kFramesBefore = 10.0f;
+
+    if (pStriker != nullptr && !IsMark && tp::K_MATH::GetLength(*Boss) < kReachOfBlows && IsAboutToHit(*pStriker, kFramesBefore))
+    {
+        PlayerInput Evade;
+        Evade.m_Move = GetStickTo({ -Boss->m_Z, 0.0f, Boss->m_X });
+        Evade.m_FightHeld =
+            std::fmod(m_PlayedSeconds, kBlowSeconds) < kPressSeconds ? 1u << static_cast<uint32_t>(FightButton::Slot4) : 0u;
+
+        return Evade;
     }
 
     // Magic goes where the camera looks, but to one that is locked: so it is locked first.
@@ -620,6 +665,7 @@ PlayerInput LevelViewTask::Hunt(uint8_t Held, const std::optional<tp::K_MATH::CV
     if (IsPlace)
     {
         Nearest = *AfterHunt - Player.GetPosition();
+        Nearest->m_Y = 0.0f; // the hands name no height
     }
 
     if (!Nearest)

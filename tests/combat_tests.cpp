@@ -31,6 +31,7 @@
 #include "game/CActorBox.h"
 #include "game/CActorCasketBox.h"
 #include "game/CActorDoor.h"
+#include "game/CActorDamageDummy.h"
 #include "game/CActorGiant.h"
 #include "game/CActorGretel.h"
 #include "game/CActorHansel.h"
@@ -39,6 +40,7 @@
 #include "game/CCamera.h"
 #include "game/CParamSetForVehicle.h"
 #include "game/CPlayerParam.h"
+#include "game/CStateBattlePatrol.h"
 #include "game/CollisionWorld.h"
 #include "game/DamageMan.h"
 #include "game/FightCommands.h"
@@ -1656,6 +1658,8 @@ static void TestTwoTakeTurns(void)
         CActorHansel& First = *Both.m_pBosses[0];
         CActorHansel& Second = *Both.m_pBosses[1];
 
+        CHECK(!First.BurnsInLight() && CActorSmallmanSword().BurnsInLight());
+
         // Statues: nothing hurts them, nobody aims at them, and they do not move.
         Both.Tell(0);
         Both.Go(0.5f, FrameRate);
@@ -1941,6 +1945,164 @@ static void TestBladeTrail(void)
 
     CHECK(GetOf(Sword, 14) && Trails[0].m_Effect == 227 && Trails[0].m_From == 46.0f && Trails[1].m_From == 65.0f && Trails[2].m_Effect == 0);
     CHECK(!GetOf(Sword, 11) && GetOf(Archer, 68) && Trails[0].m_To == 98.0f && Trails[1].m_Effect == 0 && !GetOf(Archer, 12));
+}
+
+/** @brief A ball that nobody sees: the script hears of each hit, how strong it was and whether it was magic. */
+static void TestDamageDummy(void)
+{
+    static constexpr int32_t kId = 102;
+    static constexpr CVector kPlace = { 0.0f, 1.5f, 3.0f };
+
+    ScriptCallbacks& Calls = ScriptCallbacks::GetInstance();
+    Calls.Clear();
+
+    CMatrix Where;
+    Where.SetColumn(tp::K_MATH::kTranslationColumn, kPlace);
+    auto* const pDummy = dynamic_cast<CActorDamageDummy*>(ActorMan::GetInstance().Create(ActorMan::ClassNumber::DamageDummy, Where));
+
+    if (pDummy == nullptr)
+    {
+        CHECK(false);
+
+        return;
+    }
+
+    pDummy->SetUp(1.0f, "Struck");
+    ScriptActors::GetInstance().Add(*pDummy, kId);
+    CHECK(pDummy->GetHitBallCount() == 1 && pDummy->GetHitBallRadius(0) == 1.0f && (pDummy->GetKind() & CActor::Kind_Enemy) != 0);
+    CHECK(tp::K_MATH::GetLength(pDummy->GetHitBallCenter(0) - kPlace) < 0.0001f);
+
+    for (const bool IsMagic : { false, true })
+    {
+        DamageInfo Hit = MakePlainHit(IsMagic ? 7 : 12, 0, 5);
+        Hit.m_Flags |= IsMagic ? DamageFlag_Magic_maybe : 0;
+        Hit.m_Blow = IsMagic ? 2 : 1;
+        DamageResult Result;
+        Result.m_pHit = &Hit;
+        CHECK(pDummy->MeetHit(Hit, Result, 0) && pDummy->IsAlive());
+
+        const std::optional<ScriptCallbacks::Call> Told = Calls.TakeNext(false);
+        CHECK(Told.has_value() && Told->m_Function == "Struck" && Told->m_Arguments.m_Count == 3);
+        CHECK(Told.has_value() && Told->m_Arguments[0].GetInt() == kId && Told->m_Arguments[1].GetInt() == (IsMagic ? 7 : 12) &&
+              Told->m_Arguments[2].GetInt() == (IsMagic ? 1 : 0));
+    }
+
+    Calls.Clear();
+    ScriptActors::GetInstance().Clear();
+    ActorMan::GetInstance().DeleteAll();
+}
+
+/** @brief Where somebody turns who has a wall or an edge ahead. The angles at the wall are the original's own, run in an emulator. */
+static void TestWayBack(void)
+{
+    static constexpr float kDegree = std::numbers::pi_v<float> / 180.0f;
+    static constexpr float kNear = 0.002f;
+    static constexpr float kEighth = std::numbers::sqrt2_v<float> / 2.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Square = World.Load(MakeSquare()); // 10 metres to each side
+    World.PlaceFixed(Square, CollisionGroup::Floor, {}, nullptr);
+
+    auto* const pShade = static_cast<CActorVehicle*>(ActorMan::GetInstance().Create(ActorMan::ClassNumber::SmallmanSword, {}));
+    const float Longest = 3.0f * pShade->GetRadius();
+
+    const auto IsBack = [pShade](const CVector& Wanted)
+    { return tp::K_MATH::GetLength(CStateBattlePatrol_Human::FindWayBack(*pShade) - Wanted) < kNear; };
+
+    // In the middle the way is free; it looks along z.
+    CHECK(IsBack({}));
+    pShade->SetPosition({ 0.0f, 0.0f, 9.9f - Longest });
+    CHECK(IsBack({}));
+
+    // Before the edge it turns round, and along it, with the edge on its left, to the right.
+    pShade->SetPosition({ 0.0f, 0.0f, 10.1f - Longest });
+    CHECK(IsBack({ 0.0f, 0.0f, -1.0f }));
+    pShade->SetPosition({ 9.9f, 0.0f, 0.0f });
+    CHECK(IsBack({ -kEighth, 0.0f, kEighth }));
+
+    // From a wall like a ball: the direction of its normal, and the one where it goes then.
+    static constexpr float kCases[][2] = { { 180.0f, 180.0f }, { 151.4f, 122.7f }, { 208.6f, 237.3f } };
+    pShade->SetPosition({});
+
+    for (const auto& [Normal, Wanted] : kCases)
+    {
+        PlacedCollision Wall;
+        World.PlaceMovable(Square, CollisionGroup::Wall, {}, Wall);
+        CMatrix Place = tp::K_MATH::MakeRotationY(Normal * kDegree) * tp::K_MATH::MakeRotationX(90.0f * kDegree);
+        Place.SetColumn(tp::K_MATH::kTranslationColumn, { 0.0f, 0.0f, 1.0f });
+        World.Move(Wall, Place);
+
+        CHECK(IsBack({ std::sin(Wanted * kDegree), 0.0f, std::cos(Wanted * kDegree) }));
+        World.Remove(Wall);
+    }
+
+    ActorMan::GetInstance().DeleteAll();
+    World.RemoveAll();
+    World.Unload(Square);
+}
+
+/** @brief Who does nothing notices enemies from five times as far, turns to them and fights then; for its own kind it only makes room. */
+static void TestPatrol(void)
+{
+    using Deed = CStateBattlePatrol_Human::Deed;
+
+    static constexpr float kSeconds = 1.0f / 240.0f;
+    static constexpr float kNear = 2.5f; // the distance of the small shades
+    static constexpr float kFarther = 5.0f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare());
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    auto* const pShade = static_cast<CActorVehicle*>(Actors.Create(ActorMan::ClassNumber::SmallmanSword, {}));
+    pShade->SetHabits({ .m_Eagerness = 50.0f }, 0);
+    CHECK(pShade->GetNearDistance() == kNear);
+
+    Fighter Other;
+    Other.SetKind(CActor::Kind_Enemy);
+    Other.SetPosition({ 0.2f, 0.0f, 1.4f });
+
+    CStateBattlePatrol_Human Patrol;
+    Patrol.Enter(*pShade);
+    CHECK(pShade->GetNearDistance() == kNear * kFarther && (Patrol.GetDeed() == Deed::Stand || Patrol.GetDeed() == Deed::Wander));
+
+    // Another shade, but not one too far away or beside it.
+    const Deed Before = Patrol.GetDeed();
+    const StateMessage Near = { .m_From = Other.GetHandle(), .m_To = pShade->GetHandle(), .m_Number = StateMessage::kNear };
+    Other.SetPosition({ 0.2f, 0.0f, 1.6f });
+    Patrol.HandleMessage(*pShade, Near);
+    CHECK(Patrol.GetDeed() == Before);
+    Other.SetPosition({ 1.2f, 0.0f, 0.5f });
+    Patrol.HandleMessage(*pShade, Near);
+    CHECK(Patrol.GetDeed() == Before);
+    Other.SetPosition({ 0.2f, 0.0f, 1.4f });
+    Patrol.HandleMessage(*pShade, Near);
+    CHECK(Patrol.GetDeed() == Deed::TurnBack && pShade->FindTarget() == nullptr);
+
+    // Somebody to fight, behind it.
+    Other.SetKind(CActor::Kind_Player);
+    Other.SetPosition({ 0.0f, 0.0f, -8.0f });
+    Patrol.HandleMessage(*pShade, Near);
+    CHECK(Patrol.GetDeed() == Deed::Notice && pShade->FindTarget() == &Other);
+
+    float Taken = 0.0f;
+
+    while (!Patrol.Execute(*pShade, kSeconds) && Taken < 5.0f)
+    {
+        pShade->GetSteering().Execute(kSeconds);
+        pShade->GetSteering().LastUpdate(kSeconds);
+        Taken += kSeconds;
+    }
+
+    // Nothing moves it here, so it has to wait for the end of its second.
+    CHECK(Taken >= 1.0f && Taken <= 1.0f + 4.0f * kSeconds);
+    Patrol.Exit(*pShade);
+    CHECK(pShade->GetNearDistance() == kNear);
+
+    Actors.DeleteAll();
+    World.RemoveAll();
+    World.Unload(Floor);
 }
 
 /** @brief Who comes forth late is not there at first, then takes shape within a second, however long a picture lasts. */
@@ -3048,6 +3210,9 @@ int main(void)
     TestGretel();
     TestPush();
     TestBladeTrail();
+    TestDamageDummy();
+    TestWayBack();
+    TestPatrol();
     TestComingForth();
     TestRimFlashes();
     TestLadderNumbers();

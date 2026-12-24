@@ -29,6 +29,7 @@ void CStateBattle_Human::Exit(CActorVehicle& Who)
         EndSpecial(Who);
     }
 
+    EndPatrol(Who);
     Who.GetAttacker().Stop();
     Who.GetSteering().Stop();
 }
@@ -138,6 +139,7 @@ void CStateBattle_Human::GoHome(CActorVehicle& Who)
     static constexpr float kAside = 5.0f; // so far from it at most, so that not all of them go to the same place
     static constexpr Range kSeconds = { 3.0f, 5.0f };
 
+    EndPatrol(Who);
     Begin(Who, Deed::GoHome, kSeconds.Draw());
     Who.ForgetTarget();
 
@@ -146,8 +148,38 @@ void CStateBattle_Human::GoHome(CActorVehicle& Who)
     Who.GetSteering().Change<CSteeringSeek_Human>(Who.GetHome(m_Start) + Aside, true).m_Near = kNear;
 }
 
+void CStateBattle_Human::Patrol(CActorVehicle& Who, float Seconds)
+{
+    if (m_pPatrol == nullptr)
+    {
+        m_pPatrol = std::make_unique<CStateBattlePatrol_Human>();
+        m_pPatrol->Enter(Who);
+
+        return;
+    }
+
+    if (m_pPatrol->Execute(Who, Seconds))
+    {
+        EndPatrol(Who);
+    }
+}
+
+void CStateBattle_Human::EndPatrol(CActorVehicle& Who)
+{
+    if (m_pPatrol != nullptr)
+    {
+        m_pPatrol->Exit(Who);
+        m_pPatrol.reset();
+    }
+}
+
 bool CStateBattle_Human::HandleMessage(CActorVehicle& Who, const StateMessage& Message)
 {
+    if (m_pPatrol != nullptr && m_pPatrol->HandleMessage(Who, Message))
+    {
+        return true;
+    }
+
     if (Message.m_Number != StateMessage::kOutside)
     {
         return false;
@@ -167,7 +199,6 @@ void CStateBattle_Human::ThinkAgain(CActorVehicle& Who)
 
     if (pTarget == nullptr)
     {
-        capgras::NotBuilt(0x1401A5750, "shades that wander about as long as they see nobody (CStateBattlePatrol_Human)");
         Begin(Who, Deed::Stand, 0.0f);
     }
     else if (BattleSense::GetDistance(Who, *pTarget) > Who.GetNumbers().GetFarDistance())
@@ -272,9 +303,20 @@ bool CStateBattle_Human::Execute(CActorVehicle& Who, float Seconds)
         return false;
     }
 
+    // Whoever has just noticed somebody turns to them first.
+    if (m_pPatrol != nullptr)
+    {
+        Patrol(Who, Seconds);
+
+        if (m_pPatrol != nullptr)
+        {
+            return false;
+        }
+    }
+
     const CActor* const pTarget = Who.FindTarget();
 
-    // Whoever has lost sight of the player finishes the blow and then stands.
+    // Whoever has lost sight of the player finishes the blow, and then stands or wanders about.
     if (pTarget == nullptr)
     {
         const bool IsStriking = (m_Deed == Deed::Attack || m_Deed == Deed::Special) && !Who.HasMotionEnded();
@@ -287,6 +329,10 @@ bool CStateBattle_Human::Execute(CActorVehicle& Who, float Seconds)
             }
 
             Begin(Who, Deed::Stand, 0.0f);
+        }
+        else if (!IsStriking)
+        {
+            Patrol(Who, Seconds);
         }
 
         return false;

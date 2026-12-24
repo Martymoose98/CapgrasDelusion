@@ -120,7 +120,18 @@ const CActor* CActorVehicle::FindTarget(void)
     }
 
     m_Target = {};
+    const CActor* const pSeen = FindInSight();
 
+    if (pSeen != nullptr)
+    {
+        SetTarget(*pSeen);
+    }
+
+    return pSeen;
+}
+
+const CActor* CActorVehicle::FindInSight(float Farther)
+{
     const CActor* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
 
     if (pPlayer == nullptr || !pPlayer->IsAlive())
@@ -131,7 +142,7 @@ const CActor* CActorVehicle::FindTarget(void)
     const CVector Way = pPlayer->GetPosition() - GetPosition();
     const float Angle = CCamera::GetYawOf(Way) - CCamera::GetYawOf(GetMatrix().GetColumn(tp::K_MATH::kForwardColumn));
     const float HalfSight = m_Habits.m_SightAngle * std::numbers::pi_v<float> / kDegreesOfTurn;
-    const bool IsInSight = std::hypot(Way.m_X, Way.m_Z) <= m_Habits.m_SightDistance &&
+    const bool IsInSight = std::hypot(Way.m_X, Way.m_Z) <= m_Habits.m_SightDistance * Farther &&
                            std::fabs(std::remainder(Angle, 2.0f * std::numbers::pi_v<float>)) <= HalfSight;
 
     if (!IsInSight)
@@ -143,14 +154,7 @@ const CActor* CActorVehicle::FindTarget(void)
     const bool IsHidden = CollisionWorld::GetInstance().CheckLine(GetWaist(), pPlayer->GetWaist(), ToMask(CollisionGroup::Wall)).m_bHit;
     SetCollisionEnabled(true);
 
-    if (IsHidden)
-    {
-        return nullptr;
-    }
-
-    m_Target = pPlayer->GetHandle();
-
-    return pPlayer;
+    return IsHidden ? nullptr : pPlayer;
 }
 
 bool CActorVehicle::IsNearTarget(void) const noexcept

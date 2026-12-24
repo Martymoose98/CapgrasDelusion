@@ -46,6 +46,8 @@ struct StateMessage
     static constexpr int32_t kTalkMotion = 0x50;
     static constexpr int32_t kStandMotion = 0x51;
 
+    static constexpr int32_t kNear = 0x3D; // from somebody within GetNearDistance, in every frame: 0x140199340
+
     // From somebody who is in the way, or into whom it has run; with a TouchDetails. 0x140199300 and 0x14019B050.
     static constexpr int32_t kTouched = 0x3E;
 

@@ -12,7 +12,12 @@ static constexpr CParamSetForVehicle::Distances kReachesOfThrower = {
 };
 
 CActorSmallman::CActorSmallman(const CParamSetForVehicle::Distances& Reaches)
-    : CActorShade({ .m_WaistHeight = 0.8f, .m_Radius = 0.5f, .m_HitRadius = 0.5f, .m_Weight = 25.0f, .m_Distances = Reaches })
+    : CActorShade({ .m_WaistHeight = 0.8f,
+                    .m_Radius = 0.5f,
+                    .m_HitRadius = 0.5f,
+                    .m_Weight = 25.0f,
+                    .m_Distances = Reaches,
+                    .m_NearDistance = 2.5f })
 {}
 
 bool CActorSmallman::IsBlowOfThrower(MotionNumber Motion, float Frame, float From, float To) noexcept

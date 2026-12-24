@@ -781,6 +781,8 @@ add_library(game STATIC
     src/game/CActorBox.h
     src/game/CActorCasketBox.cpp
     src/game/CActorCasketBox.h
+    src/game/CActorDamageDummy.cpp
+    src/game/CActorDamageDummy.h
     src/game/CActorDoor.cpp
     src/game/CActorDoor.h
     src/game/CActorHumanNpc.cpp
@@ -845,6 +847,8 @@ add_library(game STATIC
     src/game/CStateBattle.cpp
     src/game/CStateBattle.h
     src/game/CStateBattle_GMC.cpp
+    src/game/CStateBattlePatrol.cpp
+    src/game/CStateBattlePatrol.h
     src/game/CStateBattle_Hansel.cpp
     src/game/CStateBattle_Hansel.h
     src/game/CStateBattle_Smallman.cpp

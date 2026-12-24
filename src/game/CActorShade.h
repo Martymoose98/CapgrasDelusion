@@ -19,6 +19,7 @@ public:
         float m_Weight = 0.0f;      // +0x14C0
         CParamSetForVehicle::Distances m_Distances;
         Bulk m_Bulk = Bulk::Small;
+        float m_NearDistance = 0.0f; // +0x14BC, metres
     };
 
     /** @brief 162: with its model and its numbers it begins to do something. */

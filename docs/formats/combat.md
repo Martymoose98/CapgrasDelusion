@@ -180,7 +180,24 @@ reach, and when it does not want to strike, it pauses; otherwise it strikes, or 
 how far and how wide it sees (columns 4 and 5, inferred), how eager it is to run (6; below 0 it does not fight at all) and to strike (7). The chance to strike is the sum of the last two in percent, times
 a factor of the difficulty (0x1402A41F0).
 
-Without a target a shade wanders about, and outside of the area that its row in `enemy_group` names (third column) it forgets the player and runs home, for 3 to 5 s: to where it was put, or to the
+**As long as it knows of nobody** (`CStateBattlePatrol_Human`, 0x1401E5F80, 0x1401A5750 and 0x1401EA5E0; 25 classes have this state) it stands for 2 to 5 s or wanders for 3 to 10 s, and the more eager
+it is to run, the more it wanders. It comes to know of somebody in four ways:
+
+- It sees them: in front of it, within the distance and the angle of its row in the table, and no wall between (0x1402B0500). The fight begins at once.
+- They come near, from any side and without being seen: within 12.5 m of a small shade, 15 m of the large one. That is five times the distance at which it otherwise notices who is near (+0x14BC: 2.5 and 3 m).
+- Once in twelve seconds on average it looks twice as far as otherwise.
+- They strike it.
+
+In the second and third case it turns to them first, for 1 s, or for 1 to 3 s if they are further away than half its longest distance. It also calls its group then (message 0x3B, 0x14019BFA0), but nothing in the
+program does anything on that message (*measured*: of all handlers only the one of whoever goes along a path knows its number, and that one drops it).
+
+Once in twelve seconds on average it also looks whether its way is free, with three feelers from its shins: 3 radii straight ahead, 1.5 radii to each side at 45 degrees. From a wall it goes back like a ball that
+bounces off (0x1402AF3B0, run in an emulator for 24 pairs of a feeler and a wall); before an edge it turns round, or away from the side where the edge is. When it comes within 3 radii of another shade right ahead
+of it, it turns by a quarter to the side where that one is, and passes behind it.
+
+*Measured* in runs at 60 and 240 pictures a second: shades that stand and wander for as long as said above, turn away from each other, and notice a player who comes from behind at 13.2 m from middle to middle.
+
+Outside of the area that its row in `enemy_group` names (third column) it forgets the player and runs home, for 3 to 5 s: to where it was put, or to the
 middle of the area if that is outside of it (0x1401E7C80, 0x1401E6190). That is how the waves of the prologue come: they are put far away, and their area is the place of the fight.
 
 Between two blows the large shade waits 150 / ((0.7 to 1.3) * eagerness) seconds, times 1 to 2; the small ones 100 / ((1.2 to 2) * eagerness) and 0.5 to 1.5 more.
@@ -241,7 +258,7 @@ with two legs in the sense of the classes: `CActorGiant` lies between it and `CA
   hand, the further round the later.
 - **What it throws**: bullet 396, one for each blow from afar; 398, twenty a second for 1.3 s while it roars, by chance round the player, and one of them straight at
   them; 311, a ring on the ground under the hand that comes down. All as strong as its magic, 300.
-- **Not built**: the armour of `GMC020`, the half turn in one motion, wandering about without a target, being led by a script, and the shake of the camera when it
+- **Not built**: the armour of `GMC020`, the half turn in one motion, wandering about without a target (its state is a kind of its own), being led by a script, and the shake of the camera when it
   strikes the ground, which is a motion that the program itself holds.
 
 **The two with the spears** (`CActorHansel`, classes 41 and 42, models `HANSEL010` and `GRETEL010`; read unless something else is said). One class for both, below
@@ -264,10 +281,12 @@ of the fight it is, 0 to 4.
   meanwhile: whoever meets it with a blow that throws turns it back. If the other one stands in the way with its guard up, the dash ends there, and it staggers.
 - **Being hit.** Of the hits that are left half are held by its own guard (column 9), and only a middle or heavy blow from behind makes it flinch. After a second blow on its guard it strikes
   back four times in ten, with its free hand and then the spear (motion 13). It never bleeds: 0x1401920A0 leaves the classes 41 to 43 out.
-- Its hits (0x1401D9950) were run in an emulator for each eighth of a frame, for both, calm and in a rage, and `combat_tests` compares ours with that. Seen in runs: all parts, the
-  three blows, the pillars, both kinds of shots, the dash with and without the guard in its way, the changes of the guard, and marks broken and not, at 60 pictures a second; at 240
-  only the first part, with its blows, the changes of the guard and marks that were not broken. Not seen: a hit that it guards itself, with the blow (motion 13) that can follow, and a dash
-  that the player turns back.
+- Its hits (0x1401D9950) were run in an emulator for each eighth of a frame, for both, calm and in a rage, and `combat_tests` compares ours with that. Seen in runs, at 60 and at 240 pictures a second: all parts from the first to the last,
+  the three blows, the pillars, both kinds of shots, the dash, the changes of the guard, marks broken and not, the player's death and the part begun again. Not seen: a hit that it guards itself,
+  with the blow (motion 13) that can follow, and a dash that the player turns back.
+- *Measured*, three times: a test that strikes whoever has no guard, breaks the marks with magic and steps aside when a blow is a sixth of a second away wins all of it at level 3 with the first
+  weapon, 200 life and an attack of 14. Each part takes it 90 to 145 s, and it dies once on the way, in the second or third part, which then begins anew with all of its life. The marks break 2 to
+  7 s before their time is over.
 - **Not built**: that one makes room for the other one (messages 33, 36, 61 and 62), the camera's motion when it strikes the ground, and the direction that the shots
   keep for a while.
 

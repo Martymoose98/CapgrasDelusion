@@ -99,6 +99,12 @@ public:
     bool PlayMotion(int32_t Number, std::string_view Motion, int32_t Count, const char* pFunction);
 
     /**
+     * @brief Those with this number of the script's get the numbers of another row of the map's sheet. What life they have stays, but it is
+     * no more than the new one. 0x140424DC0 (read).
+     */
+    void ChangeNumbers(int32_t Id, int32_t Number);
+
+    /**
      * @brief How many with this number of the script's are left: 0x1406E9C30 (read) and the scripts that wait for the end of a group. Who
      * has died does not count any more, though they may still lie there.
      */

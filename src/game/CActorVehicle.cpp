@@ -234,6 +234,8 @@ void CActorVehicle::OnBlocked(CActor& Other)
     StateMessages::GetInstance().Send(StateMessage::kTouched, Other, *this, &kGoesOn);
 }
 
+void CActorVehicle::OnNear(CActor& Other) { StateMessages::GetInstance().Send(StateMessage::kNear, Other, *this); }
+
 bool CActorVehicle::IsInMoveArea(void) const
 {
     return m_MoveArea < 0 || ScriptCallbacks::GetInstance().IsInArea(m_MoveArea, GetPosition(), GetPosition());

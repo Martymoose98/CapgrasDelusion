@@ -160,6 +160,15 @@ public:
      * player, whom it sees or who has hit it. */
     const CActor* FindTarget(void);
 
+    /**
+     * @brief The player, if it sees them now: so far as its eyes reach or farther, and no wall is between. 0x1402B0500 and 0x1402B0710
+     * (read), of whose angle up and down nothing is built.
+     */
+    const CActor* FindInSight(float Farther = 1.0f);
+
+    /** @brief Knows of somebody from now on. 0x14019CF70 (read). */
+    void SetTarget(const CActor& Whom) noexcept { m_Target = Whom.GetHandle(); }
+
     /** @brief It is after somebody no longer. 0x14019D000 (read). */
     void ForgetTarget(void) noexcept { m_Target = {}; }
 
@@ -261,7 +270,7 @@ public:
     /** @brief It has no life any more, though nothing has hit it. */
     void Kill(void);
 
-    /** @brief 353: whether light hurts it. 0x14003EA60 (read): all but people, companions, animals and crates. */
+    /** @brief 353: whether light hurts it. 0x14003EA60 (read): all but people, companions, animals, crates and the classes 41 to 43. */
     virtual bool BurnsInLight(void) const noexcept { return true; }
 
     /**
@@ -332,6 +341,9 @@ public:
     /** @brief 167 and 168: its states hear of it. 0x140199300 and 0x14019B050 (read). */
     void OnTouch(CActor& Other) override;
     void OnBlocked(CActor& Other) override;
+
+    /** @brief 169: 0x140199340 (read), but for the list of who is near that some classes keep (+0x15918). */
+    void OnNear(CActor& Other) override;
 
     bool HasMotion(MotionNumber Number);
 

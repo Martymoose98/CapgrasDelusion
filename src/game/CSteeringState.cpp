@@ -109,8 +109,10 @@ bool CSteeringTurn::Execute(CActorVehicle& Who, float /*Seconds*/)
 
 void CSteeringLook::Enter(CActorVehicle& Who)
 {
-    const CActor* const pWhom = CActor::Find(m_Whom);
-    const CVector Ahead = Who.GetMatrix().GetColumn(kForwardColumn);
+    if (const CActor* const pWhom = CActor::Find(m_Whom))
+    {
+        m_Place = pWhom->GetPosition();
+    }
 
     if (m_bGoesByMotion)
     {
@@ -121,17 +123,22 @@ void CSteeringLook::Enter(CActorVehicle& Who)
         Who.GetRunner().Stand(m_bAtOnce);
     }
 
-    Who.GetRunner().TurnTo(pWhom != nullptr ? GetFlatDirection(Who.GetPosition(), pWhom->GetPosition()) : Ahead, m_TurnRate, m_bAtOnce);
+    Who.GetRunner().TurnTo(GetFlatDirection(Who.GetPosition(), m_Place), m_TurnRate, m_bAtOnce);
 }
 
 bool CSteeringLook::Execute(CActorVehicle& Who, float /*Seconds*/)
 {
     if (const CActor* const pWhom = CActor::Find(m_Whom))
     {
-        Who.GetRunner().SetWanted(GetFlatDirection(Who.GetPosition(), pWhom->GetPosition()));
+        m_Place = pWhom->GetPosition();
     }
 
-    return IsTimeOver();
+    const CVector Direction = GetFlatDirection(Who.GetPosition(), m_Place);
+    Who.GetRunner().SetWanted(Direction);
+
+    const float Cosine = tp::K_MATH::DotProduct(Who.GetMatrix().GetColumn(kForwardColumn), Direction);
+
+    return IsTimeOver() || (m_NearEnough >= 0.0f && std::acos(std::clamp(Cosine, -1.0f, 1.0f)) <= m_NearEnough);
 }
 
 /** @brief Where somebody looks, in radians about the axis that is up. */
@@ -219,6 +226,28 @@ static constexpr float kFramesPerSecond = 60.0f;
 static constexpr float kWanderRadius = 0.5f;
 static constexpr float kWanderAhead = 40.0f;
 static constexpr float kWanderStep = 0.1f; // a frame
+
+CSteeringAvoid_Human::CSteeringAvoid_Human(const CVector& Way) noexcept : m_Way(Way)
+{
+    static constexpr float kLeast = 0.88f;
+    static constexpr float kMost = 0.9995f;
+
+    m_NearEnough = GameRandom::GetFloat(kLeast, kMost);
+}
+
+void CSteeringAvoid_Human::Enter(CActorVehicle& Who)
+{
+    Who.PlayNumber(Number::Walk, { .m_Speed = m_MotionSpeed, .m_BlendSeconds = m_BlendSeconds, .m_bAnew = m_bAtOnce });
+    Who.GetRunner().GoByMotion(m_GoRate, m_bAtOnce);
+    Who.GetRunner().TurnTo(m_Way, m_TurnRate, m_bAtOnce);
+}
+
+bool CSteeringAvoid_Human::Execute(CActorVehicle& Who, float /*Seconds*/)
+{
+    Who.GetRunner().SetWanted(m_Way);
+
+    return tp::K_MATH::DotProduct(Who.GetMatrix().GetColumn(kForwardColumn), m_Way) >= m_NearEnough || IsTimeOver();
+}
 
 void CSteeringWander_Human::Enter(CActorVehicle& Who)
 {

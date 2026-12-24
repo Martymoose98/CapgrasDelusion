@@ -11,6 +11,7 @@
 #include "game/ActorRanges.h"
 #include "game/ActorWhiteBook.h"
 #include "game/CActorDoor.h"
+#include "game/CActorDamageDummy.h"
 #include "game/CActorHasScript.h"
 #include "game/CActorHumanNpc.h"
 #include "game/ActorPlayable.h"
@@ -202,6 +203,24 @@ static void PutEnemyGroup(ScriptCall& Call)
 static void PutEnemyGroupSlowly(ScriptCall& Call)
 {
     ScriptActors::GetInstance().PutGroup(Call.GetInt(0), Call.GetInt(1) != 0, Call.GetFloat(2));
+}
+
+/** @brief 0x1406E55D0 (read). */
+static void ChangeEnemyNumbers(ScriptCall& Call) { ScriptActors::GetInstance().ChangeNumbers(Call.GetInt(0), Call.GetInt(1)); }
+
+/** @brief Something to strike that nobody sees: number, size, the function that hears of it, and where. 0x1406EFC90 (read). */
+static void PutDamageDummy(ScriptCall& Call)
+{
+    tp::K_MATH::CMatrix Place;
+    Place.SetColumn(tp::K_MATH::kTranslationColumn, { Call.GetFloat(3), Call.GetFloat(4), Call.GetFloat(5) });
+
+    CActor* const pMade = ActorMan::GetInstance().Create(ActorMan::ClassNumber::DamageDummy, Place);
+
+    if (auto* const pDummy = dynamic_cast<CActorDamageDummy*>(pMade))
+    {
+        pDummy->SetUp(Call.GetFloat(1), Call.GetText(2));
+        ScriptActors::GetInstance().Add(*pDummy, Call.GetInt(0));
+    }
 }
 
 /** @brief Somebody's edges light up, by a name of the game's list, or stop. 0x1406EF5F0 and 0x14070B8C0 (read). */
@@ -697,6 +716,8 @@ static constexpr ScriptCommand kPeopleCommands[] = {
     { "_PlayUniqueActorRimFlash", &PlayRimFlash },
     { "_PutActorEnemy", &PutEnemyGroup },
     { "_PutActorEnemyDelay", &PutEnemyGroupSlowly },
+    { "_PutActorDamageDummy", &PutDamageDummy },
+    { "_ChangeParamTableActorEnemy", &ChangeEnemyNumbers },
     { "_AddActorRangeCallback", &AddActorRangeCallback<true> },
     { "_AddActorRangeCallbackWithGroup", &AddActorRangeCallback<false> },
     { "_RemoveActorRangeCallback", &RemoveActorRangeCallback<true> },

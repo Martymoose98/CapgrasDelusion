@@ -159,6 +159,40 @@ CActor* ActorMovement::FindInWay(size_t Index, float Radius, size_t Neighbours, 
     return nullptr;
 }
 
+void ActorMovement::TellWhoIsNear(size_t Index) const
+{
+    CActor& Who = *m_Actors[Index];
+    const float Distance = Who.GetNearDistance();
+
+    if (Distance <= 0.0f)
+    {
+        return;
+    }
+
+    const CVector Center = Who.GetWaist();
+    CActor* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer();
+
+    const auto Tell = [&](CActor* pOther)
+    {
+        if (pOther != nullptr && pOther != &Who && pOther->IsActive() && pOther->IsTouching(Center, Distance))
+        {
+            Who.OnNear(*pOther);
+        }
+    };
+
+    Tell(pPlayer);
+    const size_t First = Index - std::min(Index, m_Neighbours);
+    const size_t End = std::min(Index + m_Neighbours + 1, m_Actors.size());
+
+    for (size_t Place = First; Place < End; ++Place)
+    {
+        if (m_Actors[Place] != pPlayer)
+        {
+            Tell(m_Actors[Place]);
+        }
+    }
+}
+
 bool ActorMovement::GiveWay(size_t Index)
 {
     static constexpr float kLeastRise = 0.01f; // 0x140D4F030
@@ -211,6 +245,7 @@ void ActorMovement::Move(size_t Index, float Seconds, uint32_t Frame)
     static constexpr float kWider = 1.6f; // of who goes through others: it only hears who is near
     static constexpr size_t kFewNeighbours = 4;
 
+    TellWhoIsNear(Index);
     CActor& Mover = *m_Actors[Index];
 
     if (tp::K_MATH::GetLength(Mover.GetWay()) < kLeastWay && !Mover.IsInAir())
