@@ -101,6 +101,7 @@ public:
     void PlaceAt(const tp::K_MATH::CMatrix& Matrix, bool OnFloor) override;
 
     void PrepareExecute(float Seconds) override;
+    void StandWhileHeld(void);
 
     /** @brief 9: 0x140134940 (read): along the walls, not up to them, and on the floor. */
     bool CollideWithLevel(float Seconds, uint32_t Frame) override;
@@ -242,6 +243,7 @@ private:
     std::optional<Move> m_Move; // +0x8CC0, none for a motion of a script
     bool m_bLoops = false;
     std::optional<NextMotion> m_Next; // +0x8CE4
+    std::optional<Move> m_HeldMove;   // ours: how they went when a script held everybody
 
     bool m_bIsAway = false;           // +0x15C41: has walked off a little
     bool m_bMayJump = true;           // +0x15EC8

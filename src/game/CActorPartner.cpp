@@ -11,6 +11,7 @@
 #include "game/CActorDoor.h"
 #include "game/CEventMan.h"
 #include "game/CGameTask.h"
+#include "game/CScriptMan.h"
 #include "game/CollisionWorld.h"
 #include "game/GameRandom.h"
 #include "game/PlayableManager.h"
@@ -200,9 +201,36 @@ float CActorPartner::GetMotionTurn(void) const noexcept
     return GetMotion().IsCreated() ? GetYawOf(GetForward(GetMotion().GetRootStep(0))) : 0.0f;
 }
 
+/**
+ * @brief DELIBERATE DEVIATION: while a script holds the actors, as for a talk, only their decisions stop (0x14014B490, 0x14014D890),
+ * and the motions go on (0x14014BD90; all read). Nothing was found in retail that has a companion stand first, so that one who is on
+ * the way would walk on the spot for as long as the talk is open. Ours stands, and then goes on as before.
+ */
+void CActorPartner::StandWhileHeld(void)
+{
+    const bool IsHeld = (CScriptMan::GetInstance().GetPause() & CScriptMan::Pause_Actors) != 0;
+
+    if (IsHeld && (m_Move == Move::Walk || m_Move == Move::Dash))
+    {
+        m_HeldMove = m_Move;
+        Play(Move::Stand, true, kUsualBlend);
+    }
+    else if (!IsHeld && m_HeldMove)
+    {
+        // Something else may have come meanwhile, as when they are put somewhere.
+        if (m_Move == Move::Stand && m_State != State::Stay)
+        {
+            Play(*m_HeldMove, true, kUsualBlend);
+        }
+
+        m_HeldMove.reset();
+    }
+}
+
 /** @brief In 0x140157350 (read): the motion that waits for the end of the one before. */
 void CActorPartner::PrepareExecute(float Seconds)
 {
+    StandWhileHeld();
     CActorBodyBase::PrepareExecute(Seconds);
 
     if (m_Next && HasMotionEnded())
