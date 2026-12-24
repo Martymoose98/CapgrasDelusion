@@ -163,6 +163,7 @@ public:
      * step on the ground, by the two functions above, which looks like an oversight.
      */
     void SetHasCollision(bool Value) noexcept;
+    bool HasCollision(void) const noexcept { return m_bHasCollision; }
 
     /** @brief Its model alone, for a script: everything else of it goes on. +0x13E6. */
     void SetModelShown(bool Value) noexcept { m_bIsModelShown = Value; }

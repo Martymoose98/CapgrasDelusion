@@ -148,7 +148,7 @@ bool SceneViewTask::IsTooLate(void) const noexcept
     return std::chrono::steady_clock::now() - m_StepSince > kLongest;
 }
 
-/** @brief How many scenes play as a whole, and how many lack what. */
+/** @brief How many scenes play as a whole, how many lack what, and which. */
 static void LogLacks(std::span<const SceneEntry> Scenes)
 {
     std::map<std::string, int32_t> Counts; // sorted
@@ -160,9 +160,17 @@ static void LogLacks(std::span<const SceneEntry> Scenes)
             ++Counts["nothing that we know of"];
         }
 
+        std::string All;
+
         for (const std::string& Lack : Scene.m_Lacks)
         {
             ++Counts[Lack];
+            All += (All.empty() ? "" : ", ") + Lack;
+        }
+
+        if (!All.empty())
+        {
+            capgras::Log("%s lacks %s", Scene.m_Name.c_str(), All.c_str());
         }
     }
 

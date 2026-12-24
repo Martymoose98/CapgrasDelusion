@@ -37,6 +37,8 @@ public:
         Event = 161,    // CActorEvent: a model that a script or an event places
         CADummy = 164,   // CActorCADummy: 0x14036F580 asks for it
         BlackHand = 183, // ActorBlackHand: 0x1405716F0 asks for it
+        Box = 171,       // CActorBox
+        BoxOfDesert = 172, // CActorBox2, which is the same but for one answer that nobody asks for here
         HumanNpc = 170, // CActorHumanNpc: what a person is whose model asks for nothing else (0x14014AE40)
     };
 

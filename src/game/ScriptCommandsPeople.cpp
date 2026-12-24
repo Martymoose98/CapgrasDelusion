@@ -568,6 +568,19 @@ static void SetScene(ScriptCall& Call)
     ScriptScenes::GetInstance().Set(Call.GetInt(0), Call.GetInt(1), static_cast<ScriptScenes::Kind>(Call.GetInt(2)));
 }
 
+/** @brief A block by its number: 0 and it can be used, 1 and it cannot. 0x1406E5EC0 (read). */
+static void ControlBox(ScriptCall& Call)
+{
+    static constexpr int32_t kFirstMessage = 52;
+
+    CActor* const pBox = ScriptScenes::GetInstance().Find(Call.GetInt(0));
+
+    if (const int32_t What = Call.GetInt(1); pBox != nullptr && (What == 0 || What == 1))
+    {
+        pBox->HandleMessage({ kFirstMessage + What, nullptr, Call.GetInt(2), Call.GetInt(3) });
+    }
+}
+
 /** @brief The same for a file of places. 0x1406EDE70 and 0x1406F8700 (read). */
 static void LoadPlaces(ScriptCall& Call) { ScriptScenes::GetInstance().LoadPlaces(Call.GetInt(0)); }
 
@@ -626,6 +639,7 @@ static void SetDoorMotionShort(ScriptCall& Call)
 
 static constexpr ScriptCommand kPeopleCommands[] = {
     { "_ControlDoor", &ControlDoor },
+    { "_ControlBox", &ControlBox },
     { "_LoadCpfScene", &LoadPlaces },
     { "_LoadEmtScene", &LoadScene },
     { "_LoadPathScene", &LoadPathScene },

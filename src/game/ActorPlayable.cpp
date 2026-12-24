@@ -9,6 +9,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorWhiteBook.h"
+#include "game/CActorBox.h"
 #include "game/CActorDoor.h"
 #include "game/CCamera.h"
 #include "game/CGameTask.h"
@@ -24,6 +25,7 @@
 #include "game/PlayerSpec.h"
 #include "game/ScriptWallLights.h"
 #include "game/ScriptCallbacks.h"
+#include "game/StateActionBoxMove.h"
 #include "game/StateActionDamage.h"
 #include "game/StateActionDrawn.h"
 #include "game/StateActionCutScene.h"
@@ -211,6 +213,19 @@ int32_t ActorPlayable::HandleMessage(const ActorMessage& Message)
     // 0x1406C52BE (read): how many of them go into the bag.
     case ActorMessage::kTakesItem:
         return IsAlive() && GameProgress::GetInstance().AddItem(Message.m_Value, Message.m_Count) > 0 ? 1 : 0;
+
+    case ActorMessage::kHoldsBox:
+        if (const auto* const pBox = dynamic_cast<const CActorBox*>(Message.m_pFrom); pBox != nullptr && CanBeginSpecial())
+        {
+            if (const std::optional<CMatrix> Stand = pBox->FindStand(*this))
+            {
+                RequestState(std::make_unique<StateActionBoxMove>(*this, *pBox, *Stand));
+
+                return 1;
+            }
+        }
+
+        return 0;
 
     case ActorMessage::kStripsAnimal:
         if (Message.m_pFrom != nullptr && CanBeginSpecial())

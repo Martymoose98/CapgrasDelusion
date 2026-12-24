@@ -100,6 +100,9 @@ public:
     /** @brief Somebody or something of a scene by the script's number. 0x140429840 (read). */
     CActor* Find(int32_t Number) const noexcept;
 
+    /** @brief And the number of somebody, or 0. 0x1404298F0 (read). */
+    int32_t FindNumber(const CActor& Whom) const noexcept;
+
     void Clear(void) noexcept;
     void Finalize(void) noexcept;
 

@@ -33,6 +33,7 @@ struct PlayerInput
     bool m_bJumpPressed = false; // logical button 0x2000009
     bool m_bJumpHeld = false;    // the same while it is down
     bool m_bUsePressed = false;  // logical button 0x2000011: a door, somebody to talk to
+    bool m_bUseHeld = false;     // the same while it is down
     bool m_bResetsView = false;  // the right stick is pressed
     bool m_bSwitchPressed = false; // ours: the one who goes along is played instead
     uint8_t m_FightHeld = 0;     // a bit for each FightButton that is down

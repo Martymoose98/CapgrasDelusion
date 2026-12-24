@@ -24,6 +24,7 @@
 #include "game/BattleSense.h"
 #include "game/BattleStatus.h"
 #include "game/CActorBodyBase.h"
+#include "game/CActorBox.h"
 #include "game/CActorCasketBox.h"
 #include "game/CActorDoor.h"
 #include "game/CActorGiant.h"
@@ -1971,6 +1972,81 @@ static void TestDoor(void)
     World.Unload(Floor);
 }
 
+/** @brief A block can be used from each of its sides, and not from a corner; where the player stands for it, and who can hold it. */
+static void TestPushedBox(void)
+{
+    static constexpr float kNear = 0.001f;
+
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    CollisionMeshes Floor = World.Load(MakeSquare());
+    World.PlaceFixed(Floor, CollisionGroup::Floor, {}, nullptr);
+
+    ActorMan& Actors = ActorMan::GetInstance();
+    ActionTargets& Targets = ActionTargets::GetInstance();
+    Targets.Clear();
+    auto* const pBox = static_cast<CActorBox*>(Actors.Create(ActorMan::ClassNumber::Box, {}));
+    pBox->Prepare("box020-stonetemple");
+    CHECK(pBox->GetHalfEdge() == 1.0f && Targets.GetTargets().size() == 1 && Targets.GetTargets()[0].m_bHasFourSides);
+
+    snow::RunnerSpec Runner = {};
+    Runner.m_WaistHeight = 0.7f;
+    Runner.m_Radius = 0.3f;
+
+    snow::ActorPlayable Player;
+    Player.SetRunnerSpec(Runner);
+    const auto Stand = [&Player](const CVector& Place)
+    {
+        CMatrix Matrix = tp::K_MATH::MakeRotationY(CCamera::GetYawOf(CVector() - Place));
+        Matrix.SetColumn(tp::K_MATH::kTranslationColumn, Place);
+        Player.PlaceAt(Matrix, false);
+        const CMatrix& Where = Player.GetMatrix();
+        ActionTargets::GetInstance().Update(&Where, 0.3f, false);
+
+        return ActionTargets::GetInstance().GetCurrent() != nullptr;
+    };
+
+    static constexpr CVector kSides[] = { { 1.4f, 0.0f, 0.1f }, { -1.4f, 0.0f, 0.1f }, { 0.1f, 0.0f, 1.4f }, { 0.1f, 0.0f, -1.4f } };
+
+    for (const CVector& Side : kSides)
+    {
+        CHECK(Stand(Side));
+        const std::optional<CMatrix> Place = pBox->FindStand(Player);
+        CHECK(Place.has_value());
+
+        if (Place)
+        {
+            // A metre and a half from its middle, and with the face to it.
+            const CVector Where = Place->GetColumn(tp::K_MATH::kTranslationColumn);
+            const CVector Ahead = Place->GetColumn(tp::K_MATH::kForwardColumn);
+            CHECK(std::fabs(tp::K_MATH::GetLength(Where) - 1.5f) < kNear);
+            CHECK(tp::K_MATH::GetLength(Where + Ahead * 1.5f) < kNear);
+        }
+    }
+
+    CHECK(!Stand({ 1.0f, 0.0f, 1.0f }) && !Stand({ 2.5f, 0.0f, 0.0f }));
+
+    // Without a model it has no motion for it, and a script can take it away from the player.
+    CHECK(Stand({ 1.4f, 0.0f, 0.0f }) && !pBox->BeginStep(Player, true, true));
+    pBox->HandleMessage({ 53 });
+    CHECK(!Stand({ 1.4f, 0.0f, 0.0f }));
+    pBox->HandleMessage({ 52 });
+    CHECK(Stand({ 1.4f, 0.0f, 0.0f }));
+    pBox->HandleScriptMessage(426, 0);
+    pBox->HandleScriptMessage(425, 1);
+    CHECK(!Stand({ 1.4f, 0.0f, 0.0f }));
+
+    // Whoever is gone is no target any more.
+    auto* const pSmall = static_cast<CActorBox*>(Actors.Create(ActorMan::ClassNumber::Box, {}));
+    pSmall->Prepare("box010");
+    CHECK(pSmall->GetHalfEdge() == 0.5f && Stand({ 1.0f, 0.0f, 0.0f }));
+    Actors.Remove(*pSmall);
+    CHECK(!Stand({ 1.0f, 0.0f, 0.0f }) && Targets.GetTargets().empty());
+
+    Actors.DeleteAll();
+    World.RemoveAll();
+    World.Unload(Floor);
+}
+
 /** @brief Which two walks go together, by hand from what was read: shares of the middle, and what counts as there. */
 static void TestGuardWalk(void)
 {
@@ -2190,6 +2266,7 @@ int main(void)
     TestLadderNumbers();
     TestLadder();
     TestDoor();
+    TestPushedBox();
     TestGuardWalk();
     TestTurnAtAnyFrameRate();
     TestBlood();

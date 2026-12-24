@@ -24,6 +24,7 @@ struct ActionTarget
     float m_MarkerHeight = 0.0f;        // +0xA4
     int32_t m_Symbol = 0;               // of the marker, the scripts' own number
     bool m_bStaysAfterUse = false;      // the opposite of +0x38
+    bool m_bHasFourSides = false;       // it can be used from each: the blocks', with the symbol 5 (0x14035FE90, read)
 
     /** @brief Whether somebody at this place, who looks that way, can use it. 0x14035FB20 (read). */
     bool IsInReach(const tp::K_MATH::CMatrix& Player, float PlayerRadius) const noexcept;

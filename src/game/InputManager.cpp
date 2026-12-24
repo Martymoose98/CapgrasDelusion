@@ -399,7 +399,11 @@ void InputManager::UpdatePlayerInput(void) noexcept
     const uint8_t Jump = GetActionBits(InputAction::Jump);
     m_PlayerInput.m_bJumpPressed = (Jump & BUTTON_PRESSED) != 0;
     m_PlayerInput.m_bJumpHeld = (Jump & BUTTON_HELD) != 0;
-    m_PlayerInput.m_bUsePressed = (GetActionBits(InputAction::Use) & BUTTON_PRESSED) != 0;
+
+    const uint8_t Use = GetActionBits(InputAction::Use);
+    m_PlayerInput.m_bUsePressed = (Use & BUTTON_PRESSED) != 0;
+    m_PlayerInput.m_bUseHeld = (Use & BUTTON_HELD) != 0;
+
     m_PlayerInput.m_bResetsView = (PlayerPad.GetPressed() & m_Bindings.GetPadButton(InputAction::LockOn)) != 0;
     m_PlayerInput.m_FightHeld = GetFightButtons();
     m_PlayerInput.m_bSwitchPressed = (GetKeyBits(m_Keyboard, m_Bindings.GetSwitchKey()) & BUTTON_PRESSED) != 0 ||

@@ -35,7 +35,9 @@ bool ActionTarget::IsInReach(const CMatrix& Player, float PlayerRadius) const no
     const CVector PlayerForward = Player.GetColumn(kForwardColumn);
     const CVector Forward = m_Place.GetColumn(kForwardColumn);
     const float PlayerFacing = PlayerForward.m_X * Direction.m_X + PlayerForward.m_Z * Direction.m_Z;
-    const float Facing = -(Forward.m_X * Direction.m_X + Forward.m_Z * Direction.m_Z);
+    const float Ahead = -(Forward.m_X * Direction.m_X + Forward.m_Z * Direction.m_Z);
+    const float Aside = Forward.m_Z * Direction.m_X - Forward.m_X * Direction.m_Z;
+    const float Facing = m_bHasFourSides ? std::max(std::fabs(Ahead), std::fabs(Aside)) : Ahead;
 
     const float Height = fabsf(m_Place.GetColumn(tp::K_MATH::kTranslationColumn).m_Y -
                                Player.GetColumn(tp::K_MATH::kTranslationColumn).m_Y);
@@ -89,6 +91,15 @@ void ActionTargets::Update(const CMatrix* pPlayer, float PlayerRadius, bool IsPa
 {
     float Nearest = 0.0f;
     m_Current = kNone;
+
+    // Whoever is gone cannot be used any more.
+    std::erase_if(m_Targets,
+                  [](const ActionTarget& Target)
+                  {
+                      const CActor* const pActor = CActor::Find(Target.m_Actor);
+
+                      return Target.m_Id == ActionTarget::kNoId && (pActor == nullptr || pActor->IsDead());
+                  });
 
     if (pPlayer == nullptr || IsPaused)
     {

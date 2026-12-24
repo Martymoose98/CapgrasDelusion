@@ -767,6 +767,8 @@ add_library(game STATIC
     src/game/CAudioMan.h
     src/game/CActor.cpp
     src/game/CActor.h
+    src/game/CActorBox.cpp
+    src/game/CActorBox.h
     src/game/CActorCasketBox.cpp
     src/game/CActorCasketBox.h
     src/game/CActorDoor.cpp
@@ -1172,6 +1174,8 @@ add_library(game STATIC
     src/game/StateActionDodge.h
     src/game/StateActionDrawn.cpp
     src/game/StateActionDrawn.h
+    src/game/StateActionBoxMove.cpp
+    src/game/StateActionBoxMove.h
     src/game/StateActionCutScene.cpp
     src/game/StateActionCutScene.h
     src/game/StateActionEvent.cpp

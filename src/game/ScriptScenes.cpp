@@ -12,6 +12,7 @@
 #include "game/ActorKinds.h"
 #include "game/ActorMan.h"
 #include "game/AssetManager.h"
+#include "game/CActorBox.h"
 #include "game/CActorDoor.h"
 #include "game/CGameTask.h"
 #include "game/ScriptActors.h"
@@ -423,6 +424,17 @@ void ScriptScenes::SetLevelPlaces(int32_t Scene)
     }
 }
 
+/** @brief All models of the list in the program that have the classes 171 and 172 (measured): what can be pushed. */
+static bool IsPushedBox(std::string_view Model) noexcept
+{
+    static constexpr std::string_view kModels[] = {
+        "box001_mermaid",    "box002_mermaid",     "box010",          "box010-seasidetown", "box011-seasidetown", "box020",
+        "box020-deserttemple", "box020-mountrobot", "box020-stonetemple", "box020_bookshelf", "box020_mermaid",   "box020-desertfield",
+    };
+
+    return std::find(std::begin(kModels), std::end(kModels), Model) != std::end(kModels);
+}
+
 void ScriptScenes::PutActor(const NodeName& Name, int32_t Group, const tp::K_MATH::CMatrix& Place)
 {
     std::string Model = Name.m_Text;
@@ -430,8 +442,11 @@ void ScriptScenes::PutActor(const NodeName& Name, int32_t Group, const tp::K_MAT
 
     // 0x140147910 (read): a list in the program knows the class of every model, and every door by this word.
     const bool IsDoor = Model.find("door") != std::string::npos;
-    CActorModelBase* const pActor =
-        ScriptActors::GetInstance().Make(Name.m_Text, IsDoor ? ActorMan::ClassNumber::Door : ActorMan::ClassNumber::Event, Place);
+    const bool IsBox = IsPushedBox(Model);
+    const ActorMan::ClassNumber Class = IsDoor  ? ActorMan::ClassNumber::Door
+                                        : IsBox ? ActorMan::ClassNumber::Box
+                                                : ActorMan::ClassNumber::Event;
+    CActorModelBase* const pActor = ScriptActors::GetInstance().Make(Name.m_Text, Class, Place);
 
     if (pActor == nullptr)
     {
@@ -443,6 +458,10 @@ void ScriptScenes::PutActor(const NodeName& Name, int32_t Group, const tp::K_MAT
         auto& Door = static_cast<CActorDoor&>(*pActor);
         Door.SetNumber(Name.m_Number);
         Door.Prepare(Model);
+    }
+    else if (IsBox)
+    {
+        static_cast<CActorBox&>(*pActor).Prepare(Model);
     }
 
     m_Groups[static_cast<size_t>(Group)].push_back({ Name.m_Number, pActor->GetHandle() });
@@ -500,6 +519,21 @@ CActor* ScriptScenes::Find(int32_t Number) const noexcept
     }
 
     return nullptr;
+}
+
+int32_t ScriptScenes::FindNumber(const CActor& Whom) const noexcept
+{
+    for (const std::vector<Item>& Group : m_Groups)
+    {
+        const auto Found = std::find_if(Group.begin(), Group.end(), [&Whom](const Item& Some) { return Some.m_Actor == Whom.GetHandle(); });
+
+        if (Found != Group.end())
+        {
+            return Found->m_Number;
+        }
+    }
+
+    return 0;
 }
 
 void ScriptScenes::Clear(void) noexcept
