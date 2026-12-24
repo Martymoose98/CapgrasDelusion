@@ -125,7 +125,10 @@ six points on its way, so that nobody has to fight all of it again.
 ## 7. Chapters
 
 Ours: the game has no choice of a chapter. The title's menu has a fifth entry for it, between "Continue" and the options, and behind that a
-list with the places to which the story leads, in the player's own language (`src/game/ChapterMenu.h`, `src/game/Chapters.h`).
+list in the player's own language (`src/game/ChapterMenu.h`, `src/game/Chapters.h`). A chapter goes by the title that the game itself has
+for that part of its story: `nier_text.txd` has them in front of the titles of the quests, and no use of their numbers was found in the
+program or in the list of quests (the scripts were not searched). Which chapter one belongs to is inferred from the texts of the next
+step. Where there is none, or it would tell too much, the chapter goes by the place to which it leads.
 
 A chapter is a new game that begins further on: the block of the save file is filled as if somebody had played up to there, and then the
 script above the maps goes on as after "Continue". The story keeps its place in flags that go up one after the other, and each map looks at

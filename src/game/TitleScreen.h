@@ -93,6 +93,7 @@ private:
     void AddChapters(void);
     void AddTasks(void);
     std::string GetPlaceName(int32_t Text) const;
+    std::string GetChapterName(int32_t Number) const;
 
     enum class Look : uint8_t
     {

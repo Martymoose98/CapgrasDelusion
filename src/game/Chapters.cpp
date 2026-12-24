@@ -55,35 +55,62 @@ enum PlaceText : int32_t
     PlaceText_Mansion = 30031800,
 };
 
+/**
+ * @brief The game has a title for most parts of its story, in nier_text.txd in front of those of its quests, and shows them nowhere that we
+ * know of. Which chapter one belongs to: by the texts of what the player is to do there (inferred). The names are ours.
+ */
+enum StoryTitle : int32_t
+{
+    StoryTitle_None = 0, // the game has none, or it would tell too much
+    StoryTitle_Beginning = 7000000,
+    StoryTitle_StoneTemple = 7000100,
+    StoryTitle_Cliff = 7000300,
+    StoryTitle_CliffAgain = 7000400,
+    StoryTitle_Mansion = 7000500,
+    StoryTitle_Mountain = 7000600,
+    StoryTitle_Harbour = 7000900,
+    StoryTitle_Desert = 7001000,
+    StoryTitle_EndOfFirstHalf = 7001200,
+    StoryTitle_SecondHalf = 7001300,
+    StoryTitle_MansionLater = 7001400,
+    StoryTitle_DesertLater = 7001800,
+    StoryTitle_CliffLater = 7001900,
+    StoryTitle_Last = 7002000,
+};
+
 static constexpr int32_t kLastOfFirstHalf = 556;
 static constexpr int32_t kBeforeTasks = 712;
 static constexpr int32_t kAfterTasks = 857;
 
 /** @brief The maps, the points and the texts of the next steps are those with which the scripts themselves go on from there (read). */
 static constexpr Chapter kChapters[] = {
-    { PlaceText_Village, "A_CENTER_VILLAGE_01", 8, 153, 0, StepPlace_Village, 0, StoryTask_None, false },
-    { PlaceText_StoneTemple, "A_STONE_FIELD_01", 1, 189, 7232000, StepPlace_Stones, 0, StoryTask_None, false },
-    { PlaceText_Cliff, "A_CLIFF_VILLAGE_01", 1, 239, 7244000, StepPlace_Cliff, 0, StoryTask_None, false },
-    { PlaceText_Mountain, "A_MOUNT_FIELD_01", 1, 280, 7262000, StepPlace_Mountain, 0, StoryTask_None, false },
-    { PlaceText_Harbour, "A_SOUTH_FIELD_01", 1, 325, 7264000, StepPlace_Harbour, 0, StoryTask_None, false },
-    { PlaceText_Cliff, "A_CLIFF_VILLAGE_01", 1, 374, 7270000, StepPlace_Cliff, 0, StoryTask_None, false },
-    { PlaceText_DesertTown, "A_DESERT_FIELD_01", 1, 405, 0, StepPlace_Desert, 0, StoryTask_None, false },
-    { PlaceText_Forest, "C_FOREST_FIELD_01", 1, 473, 7342000, StepPlace_Forest, 0, StoryTask_None, false },
-    { PlaceText_Mansion, "A_SOUTH_FIELD_01", 1, 501, 7278000, StepPlace_Mansion, 0, StoryTask_None, false },
-    { PlaceText_Village, "A_CENTER_VILLAGE_01", 3, 526, 7280000, StepPlace_Village, 0, StoryTask_None, false },
+    { StoryTitle_Beginning, PlaceText_Village, "A_CENTER_VILLAGE_01", 8, 153, 0, StepPlace_Village, 0, StoryTask_None, false },
+    { StoryTitle_StoneTemple, PlaceText_StoneTemple, "A_STONE_FIELD_01", 1, 189, 7232000, StepPlace_Stones, 0, StoryTask_None, false },
+    { StoryTitle_Cliff, PlaceText_Cliff, "A_CLIFF_VILLAGE_01", 1, 239, 7244000, StepPlace_Cliff, 0, StoryTask_None, false },
+    { StoryTitle_Mountain, PlaceText_Mountain, "A_MOUNT_FIELD_01", 1, 280, 7262000, StepPlace_Mountain, 0, StoryTask_None, false },
+    { StoryTitle_Harbour, PlaceText_Harbour, "A_SOUTH_FIELD_01", 1, 325, 7264000, StepPlace_Harbour, 0, StoryTask_None, false },
+    { StoryTitle_CliffAgain, PlaceText_Cliff, "A_CLIFF_VILLAGE_01", 1, 374, 7270000, StepPlace_Cliff, 0, StoryTask_None, false },
+    { StoryTitle_Desert, PlaceText_DesertTown, "A_DESERT_FIELD_01", 1, 405, 0, StepPlace_Desert, 0, StoryTask_None, false },
+    { StoryTitle_None, PlaceText_Forest, "C_FOREST_FIELD_01", 1, 473, 7342000, StepPlace_Forest, 0, StoryTask_None, false },
+    { StoryTitle_Mansion, PlaceText_Mansion, "A_SOUTH_FIELD_01", 1, 501, 7278000, StepPlace_Mansion, 0, StoryTask_None, false },
+    { StoryTitle_EndOfFirstHalf, PlaceText_Village, "A_CENTER_VILLAGE_01", 3, 526, 7280000, StepPlace_Village, 0, StoryTask_None, false },
 
-    { PlaceText_Village, "B_CENTER_VILLAGE_01", 1, kLastOfFirstHalf, 0, StepPlace_Village, 0, StoryTask_None, true },
-    { PlaceText_Mansion, "B_SOUTH_FIELD_01", 1, 646, 7514000, StepPlace_Mansion, 0, StoryTask_None, true },
-    { PlaceText_Library, "B_CENTER_VILLAGE_01", 3, 677, 7522000, StepPlace_Village, 0, StoryTask_None, true },
-    { PlaceText_StoneTemple, "B_NORTH_FIELD_01", 1, 697, 7528000, StepPlace_Stones, 0, StoryTask_None, true },
-    { PlaceText_Mountain, "B_MOUNT_FIELD_01", 1, kBeforeTasks, 7538000, StepPlace_Mountain, 0, StoryTask_Mountain, true },
-    { PlaceText_Forest, "D_FOREST_FIELD_01", 1, kBeforeTasks, 7532000, StepPlace_Forest, 0, StoryTask_Forest, true },
-    { PlaceText_Cliff, "B_CLIFF_VILLAGE_01", 1, kBeforeTasks, 7572000, StepPlace_Cliff, 0, StoryTask_Cliff, true },
-    { PlaceText_Harbour, "B_SEASIDE_TOWN_01", 1, kBeforeTasks, 7614000, StepPlace_Harbour, 0, StoryTask_Harbour, true },
-    { PlaceText_DesertTown, "B_DESERT_FIELD_01", 1, kBeforeTasks, 7562000, StepPlace_Desert, 0, StoryTask_Desert, true },
-    { PlaceText_DesertTown, "B_DESERT_TOWN_01", 1, kBeforeTasks, 7568000, StepPlace_Desert, 0, StoryTask_DesertAgain, true },
-    { PlaceText_Mountain, "B_MOUNT_FIELD_01", 1, kBeforeTasks, 7534000, StepPlace_Mountain, 0, StoryTask_MountainAgain, true },
-    { PlaceText_None, "B_CASTLE_FIELD_01", 1, kAfterTasks, 7584000, StepPlace_Stones, StoryTask_All, StoryTask_None, true },
+    { StoryTitle_SecondHalf, PlaceText_Village, "B_CENTER_VILLAGE_01", 1, kLastOfFirstHalf, 0, StepPlace_Village, 0, StoryTask_None, true },
+    { StoryTitle_MansionLater, PlaceText_Mansion, "B_SOUTH_FIELD_01", 1, 646, 7514000, StepPlace_Mansion, 0, StoryTask_None, true },
+    { StoryTitle_None, PlaceText_Library, "B_CENTER_VILLAGE_01", 3, 677, 7522000, StepPlace_Village, 0, StoryTask_None, true },
+    { StoryTitle_None, PlaceText_StoneTemple, "B_NORTH_FIELD_01", 1, 697, 7528000, StepPlace_Stones, 0, StoryTask_None, true },
+    { StoryTitle_None, PlaceText_Mountain, "B_MOUNT_FIELD_01", 1, kBeforeTasks, 7538000, StepPlace_Mountain, 0, StoryTask_Mountain, true },
+    { StoryTitle_None, PlaceText_Forest, "D_FOREST_FIELD_01", 1, kBeforeTasks, 7532000, StepPlace_Forest, 0, StoryTask_Forest, true },
+    { StoryTitle_CliffLater, PlaceText_Cliff, "B_CLIFF_VILLAGE_01", 1, kBeforeTasks, 7572000, StepPlace_Cliff, 0, StoryTask_Cliff, true },
+    { StoryTitle_None, PlaceText_Harbour, "B_SEASIDE_TOWN_01", 1, kBeforeTasks, 7614000, StepPlace_Harbour, 0, StoryTask_Harbour, true },
+    { StoryTitle_DesertLater, PlaceText_DesertTown, "B_DESERT_FIELD_01", 1, kBeforeTasks, 7562000,
+      StepPlace_Desert, 0, StoryTask_Desert, true },
+    { StoryTitle_None, PlaceText_DesertTown, "B_DESERT_TOWN_01", 1, kBeforeTasks, 7568000,
+      StepPlace_Desert, 0, StoryTask_DesertAgain, true },
+    { StoryTitle_None, PlaceText_Mountain, "B_MOUNT_FIELD_01", 1, kBeforeTasks, 7534000,
+      StepPlace_Mountain, 0, StoryTask_MountainAgain, true },
+    { StoryTitle_Last, PlaceText_None, "B_CASTLE_FIELD_01", 1, kAfterTasks, 7584000,
+      StepPlace_Stones, StoryTask_All, StoryTask_None, true },
 };
 
 /** @brief Something that the story gives, or takes. */

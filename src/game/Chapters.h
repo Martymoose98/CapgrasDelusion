@@ -30,6 +30,7 @@ static constexpr int32_t kStoryTaskCount = 7;
 /** @brief A place in the story where a game can begin. */
 struct Chapter
 {
+    int32_t m_TitleText;    // what the game itself calls this part of its story, or 0: then it goes by its place
     int32_t m_PlaceText;    // the name of where it leads, among the texts that all maps share, or 0
     const char* m_pMap;     // where the player comes in,
     int32_t m_Entrance;     // and at which point

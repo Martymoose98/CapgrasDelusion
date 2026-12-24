@@ -561,6 +561,14 @@ std::string TitleScreen::GetPlaceName(int32_t Text) const
     return Name;
 }
 
+/** @brief With its number: the title that the game has for it, or else the place. */
+std::string TitleScreen::GetChapterName(int32_t Number) const
+{
+    const Chapter& Which = Chapters::GetAll()[static_cast<size_t>(Number)];
+
+    return std::to_string(Number + 1) + ".  " + GetPlaceName(Which.m_TitleText != 0 ? Which.m_TitleText : Which.m_PlaceText);
+}
+
 static constexpr float kHeadingLine = 140.0f;
 static constexpr float kColumnLine = 236.0f;
 static constexpr uint8_t kHeadingSize = 48;
@@ -583,13 +591,13 @@ void TitleScreen::AddChapters(void)
         for (int32_t Number = 0; Number < static_cast<int32_t>(Chapters::GetAll().size()); ++Number)
         {
             const Chapter& Next = Chapters::GetAll()[static_cast<size_t>(Number)];
-            const std::string Name = std::to_string(Number + 1) + ".  " + GetPlaceName(Next.m_PlaceText);
             const ChapterMenu::Box Place = ChapterMenu::GetChapterBox(Number);
-            AddRow(Name, "", Place, Number == Chapters.GetSelection() ? Look::Chosen : Look::Usual);
+            AddRow(GetChapterName(Number), "", Place, Number == Chapters.GetSelection() ? Look::Chosen : Look::Usual);
 
             if (Number == 0 || Next.m_bIsSecondHalf != Chapters::GetAll()[static_cast<size_t>(Number) - 1].m_bIsSecondHalf)
             {
-                AddLine(Next.m_bIsSecondHalf ? "Act II" : "Act I", Place.m_Left, kColumnLine, kColumnSize, Look::Unusable);
+                // The game has no names for its halves; these are what the Japanese cast list calls them (shounenki, seinenki).
+                AddLine(Next.m_bIsSecondHalf ? "Young Adulthood" : "Boyhood", Place.m_Left, kColumnLine, kColumnSize, Look::Unusable);
             }
         }
     }
@@ -619,8 +627,7 @@ static std::pair<int32_t, bool> FindTaskPlace(StoryTask Task) noexcept
 void TitleScreen::AddTasks(void)
 {
     const ChapterMenu& Chapters = m_Menu->GetChapters();
-    const std::string Heading = std::to_string(Chapters.GetChapterNumber() + 1) + ".  " + GetPlaceName(Chapters.GetChapter().m_PlaceText);
-    AddLine(Heading, kCanvasSize.m_X / 2.0f, kHeadingLine, kHeadingSize, Look::Usual, true);
+    AddLine(GetChapterName(Chapters.GetChapterNumber()), kCanvasSize.m_X / 2.0f, kHeadingLine, kHeadingSize, Look::Usual, true);
     AddLine("What is done before it", ChapterMenu::GetTaskBox(0).m_Left, kColumnLine, kColumnSize, Look::Unusable);
 
     for (int32_t Row = 0; Row < ChapterMenu::kTaskRowCount; ++Row)
