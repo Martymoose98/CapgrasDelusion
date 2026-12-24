@@ -122,7 +122,28 @@ to the last copy of the progress (`_RestoreSaveData`), gives all life and magic 
 where the player goes on depends on when the script made its copy with `_BackupSaveData`: most maps do when they begin, the prologue also at
 six points on its way, so that nobody has to fight all of it again.
 
-## 7. How far the rebuilt one is
+## 7. Chapters
+
+Ours: the game has no choice of a chapter. The title's menu has a fifth entry for it, between "Continue" and the options, and behind that a
+list with the places to which the story leads, in the player's own language (`src/game/ChapterMenu.h`, `src/game/Chapters.h`).
+
+A chapter is a new game that begins further on: the block of the save file is filled as if somebody had played up to there, and then the
+script above the maps goes on as after "Continue". The story keeps its place in flags that go up one after the other, and each map looks at
+them when it begins. The developers did the same for their tests: many maps have functions, never called, that put on all flags from the
+first to the one before the place to be tried (read). What else a player has by then comes from the functions that put on those flags, read one
+by one: things, weapons, magic, keys, experience, further flags, the next step in the menu and its mark on the map.
+
+Seven tasks of the second half have no fixed order. The scripts' library offers those whose conditions are met
+(`LIB_EID3900_SELECTION_START`, read), so the list asks what is done before such a chapter and allows only what an order of the
+game's own can lead to. Two of the conditions are inferred: one task follows another at once, without a choice between them, and one is
+offered again only after a further task.
+
+A guess is the strength: the experience is twice that which the story itself gives, for all that is beaten on the way, and nobody has bought
+or improved anything. The name is that of the newest save file.
+
+`--chapter 5` begins at the fifth without the title, `--chapter 21,15,16` at the 21st with the tasks of 15 and 16 done.
+
+## 8. How far the rebuilt one is
 
 Built: the two scripts run as they are, with the title, the difficulty, a new game, the maps one after the other, and the way back to the
 title. The question for the name takes what is typed, also what Windows' own input methods write; the game's window for those and

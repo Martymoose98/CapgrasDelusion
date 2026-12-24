@@ -6,10 +6,13 @@
 #include "capgras/Log.h"
 #include "game/CAudioMan.h"
 #include "game/CItemDatabase.h"
+#include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
 #include "game/GameProgress.h"
 #include "game/ItemNotes.h"
+#include "game/PlayableManager.h"
+#include "game/WeaponMan.h"
 
 /** @brief Commands about what goes into a save file: flags, counters, things, magic, the time played. */
 
@@ -138,20 +141,37 @@ static void AllowLoadingMessage(ScriptCall& Call)
 
 // ---- what the player has -------------------------------------------------------------------------------------------------------------
 
+/** @brief Of a weapon there is one if the player has it at just the level that the number says. 0x1403B6240 (read). */
+static int32_t CountThing(int32_t Item) noexcept
+{
+    const GameProgress& Progress = GameProgress::GetInstance();
+    const int32_t Weapon = WeaponMan::GetWeaponOfItem(Item);
+
+    if (Weapon < 0)
+    {
+        return Progress.GetItemCount(Item);
+    }
+
+    return Progress.GetData().m_WeaponLevels[Weapon] == WeaponMan::GetLevelOfItem(Item) ? 1 : 0;
+}
+
 /** @brief 0x1406EB1B0 (read). */
 static void GetItemCount(ScriptCall& Call)
 {
-    Call.Answer(GameProgress::GetInstance().GetItemCount(Call.GetInt(0)));
+    Call.Answer(CountThing(Call.GetInt(0)));
 }
 
-/** @brief 0x1406FC7B0 and 0x1406E4180 (read). The table of all things says how many of one a player can have: 99, 10 or 1. */
+/**
+ * @brief 0x1406FC7B0 and 0x1406E4180 with 0x1403B68C0, 0x1403B4B60 and 0x1403B6DB0 (read). The table of all things says how many of one a
+ * player can have: 99, 10 or 1. A weapon comes with the level that is in its number, or goes.
+ */
 static void ChangeItemCount(int32_t Item, int32_t Count)
 {
     static constexpr int32_t kMost = 99; // without the table
 
-    if (Item >= static_cast<int32_t>(GameSaveData::kItemCount))
+    if (const int32_t Weapon = WeaponMan::GetWeaponOfItem(Item); Weapon >= 0)
     {
-        capgras::NotBuilt(0x1403BE340, "scripts that give or take weapons");
+        GameProgress::GetInstance().SetWeaponLevel(Weapon, Count > 0 ? WeaponMan::GetLevelOfItem(Item) : GameSaveData::kNone);
         return;
     }
 
@@ -166,7 +186,34 @@ static void SetItemCount(ScriptCall& Call)
 
 static void AddItems(ScriptCall& Call)
 {
-    ChangeItemCount(Call.GetInt(0), GameProgress::GetInstance().GetItemCount(Call.GetInt(0)) + Call.GetInt(1));
+    const int32_t Before = CountThing(Call.GetInt(0));
+
+    // A weapon of another level than the number says cannot be taken away with it.
+    if (Before != 0 || Call.GetInt(1) > 0)
+    {
+        ChangeItemCount(Call.GetInt(0), Before + Call.GetInt(1));
+    }
+}
+
+/** @brief 0x1406FC0A0 (read). */
+static void GiveCastleKey(ScriptCall& Call)
+{
+    GameProgress::GetInstance().GiveCastleKey(Call.GetInt(0));
+}
+
+/** @brief 0x1406F2080 (read). */
+static void TakeCastleKeys(ScriptCall&)
+{
+    GameProgress::GetInstance().TakeCastleKeys();
+}
+
+/** @brief 0x1406E42E0 (read): a level that this reaches comes at once, without the picture of it. Only if there is a player. */
+static void AddExperience(ScriptCall& Call)
+{
+    if (snow::PlayableManager::GetInstance().GetPlayer() != nullptr)
+    {
+        CPlayerParam::Get(0).AddExperience(Call.GetInt(0));
+    }
 }
 
 /** @brief 0x1406EB3D0 and 0x1406E4260 (read). */
@@ -352,6 +399,9 @@ static constexpr ScriptCommand kProgressCommands[] = {
     { "_AddItemNum", &AddItems },
     { "_OpenItemAnnounce", &OpenItemAnnounce },
     { "_AddMoney", &AddMoney },
+    { "_AddPlayerExperienceNoEffect", &AddExperience },
+    { "_SetHaveCastleKey", &GiveCastleKey },
+    { "_ResetCastleKey", &TakeCastleKeys },
     { "_GetItemNum", &GetItemCount },
     { "_GetMoney", &GetMoney },
     { "_GetQSTDestinationX", &GetQuestPlace<0> },

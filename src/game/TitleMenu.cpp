@@ -1,6 +1,7 @@
 #include "game/TitleMenu.h"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 
 #include "capgras/Log.h"
@@ -23,7 +24,14 @@ static constexpr const char* kLogoPack = "ui/tanda/logo/logo";
 static constexpr const char* kFilterPack = "ui/tanda/common/filter";
 
 static constexpr TitleNode kLogos[] = { TitleNode::Warning, TitleNode::Warning2, TitleNode::SquareEnix, TitleNode::Toylogic };
-static constexpr TitleNode kButtons[] = { TitleNode::Button1, TitleNode::Button2, TitleNode::Button3, TitleNode::Button4 };
+static constexpr TitleNode kButtons[] = { TitleNode::Button1, TitleNode::Button2, TitleNode::Button3, TitleNode::Button4,
+                                          TitleNode::Button5 };
+
+static constexpr std::array kMainMenuTexts = { TitleText::NewGame, TitleText::LoadGame, TitleText::Chapters, TitleText::Settings,
+                                               TitleText::Quit };
+static constexpr std::array kPressAnyButtonTexts = { TitleText::None, TitleText::PressAnyButton, TitleText::None, TitleText::None,
+                                                     TitleText::None };
+static constexpr std::array kDifficultyTexts = { TitleText::Easy, TitleText::Normal, TitleText::Hard, TitleText::None, TitleText::None };
 
 // The order of the numbers in TitleText and TextLanguage; the names of the layers are the files'.
 static constexpr const char* kTextNames[kTextCount] = { "start", "newgame", "loadgame", "easy", "normal",
@@ -106,6 +114,7 @@ TitleNodePath GetTitleNodePath(TitleNode Node) noexcept
     case TitleNode::Button3:
         return { kTitlePack, "title/menu_list/menu_btn_03" };
     case TitleNode::Button4:
+    case TitleNode::Button5:
         return { kTitlePack, "title/menu_list/menu_btn_04" };
     case TitleNode::Warning:
         return { kLogoPack, "logo/warning" };
@@ -164,7 +173,7 @@ void TitleMenuView::StartMovie(const char*)
 }
 
 TitleMenuRootSequence::TitleMenuRootSequence(TitleMenuView& View, TextLanguage Language, const TitleSaveInfo& Saves)
-    : m_View(View), m_Language(Language), m_Saves(Saves)
+    : m_View(View), m_Language(Language), m_Saves(Saves), m_Chapters(View)
 {
 }
 
@@ -187,7 +196,7 @@ void TitleMenuRootSequence::Start(StartMode Mode)
         m_View.PlayMarker(Button, TitleMarker::Normal, true);
     }
 
-    SetButtons({ TitleText::None, TitleText::PressAnyButton, TitleText::None, TitleText::None }, kPressAnyButtonIndex);
+    SetButtons(kPressAnyButtonTexts, kPressAnyButtonIndex);
     m_View.PlayMarker(TitleNode::MenuList, TitleMarker::Show, false);
     m_View.PlayMarker(TitleNode::Title, TitleMarker::Hide, false);
 
@@ -210,7 +219,7 @@ void TitleMenuRootSequence::Start(StartMode Mode)
 
     if (Mode == StartMode::MainMenu)
     {
-        SetButtons({ TitleText::NewGame, TitleText::LoadGame, TitleText::Settings, TitleText::Quit }, m_Selection);
+        SetButtons(kMainMenuTexts, m_Selection);
     }
 
     m_View.PlayMarker(TitleNode::Fade, TitleMarker::Black, true);
@@ -300,6 +309,9 @@ void TitleMenuRootSequence::Update(const MenuInput& Input, float DeltaSeconds)
         break;
     case State::Difficulty:
         UpdateDifficulty(Input, DeltaSeconds);
+        break;
+    case State::Chapters:
+        UpdateChapters(Input, DeltaSeconds);
         break;
     case State::CheckDlc:
     case State::Rename:
@@ -554,11 +566,11 @@ void TitleMenuRootSequence::FinishEnterMenu(void)
     if (m_State == State::MainMenu)
     {
         const int32_t Selection = m_Saves.m_bHasSave ? 1 : 0;
-        SetButtons({ TitleText::NewGame, TitleText::LoadGame, TitleText::Settings, TitleText::Quit }, Selection);
+        SetButtons(kMainMenuTexts, Selection);
     }
     else
     {
-        SetButtons({ TitleText::Easy, TitleText::Normal, TitleText::Hard, TitleText::None },
+        SetButtons(kDifficultyTexts,
                    static_cast<int32_t>(Difficulty::Normal));
     }
 
@@ -572,8 +584,9 @@ void TitleMenuRootSequence::UpdateMainMenu(const MenuInput& Input, float DeltaSe
     {
         ENTRY_NEW_GAME = 0,
         ENTRY_LOAD_GAME = 1,
-        ENTRY_SETTINGS = 2,
-        ENTRY_QUIT = 3,
+        ENTRY_CHAPTERS = 2, // ours; the next two are 2 and 3 in retail
+        ENTRY_SETTINGS = 3,
+        ENTRY_QUIT = 4,
     };
 
     if (m_View.IsMessageOpen())
@@ -612,6 +625,10 @@ void TitleMenuRootSequence::UpdateMainMenu(const MenuInput& Input, float DeltaSe
             PlayEnter(m_Selection);
             LeaveWith(Result::LoadGame, true);
             break;
+        case ENTRY_CHAPTERS:
+            m_Chapters.Open();
+            m_State = State::Chapters;
+            break;
         case ENTRY_SETTINGS:
             PlayEnter(m_Selection);
             LeaveWith(Result::Settings, true);
@@ -627,9 +644,25 @@ void TitleMenuRootSequence::UpdateMainMenu(const MenuInput& Input, float DeltaSe
 
     if (Input.IsCancelPressed())
     {
-        SetButtons({ TitleText::None, TitleText::PressAnyButton, TitleText::None, TitleText::None }, kPressAnyButtonIndex);
+        SetButtons(kPressAnyButtonTexts, kPressAnyButtonIndex);
         m_State = State::PressAnyButton;
         m_View.PlaySe(TitleSound::Cancel);
+    }
+}
+
+/** @brief Ours. */
+void TitleMenuRootSequence::UpdateChapters(const MenuInput& Input, float DeltaSeconds)
+{
+    switch (m_Chapters.Update(Input, DeltaSeconds))
+    {
+    case ChapterMenu::Answer::Begin:
+        LeaveWith(Result::Chapter, true);
+        break;
+    case ChapterMenu::Answer::Back:
+        m_State = State::MainMenu;
+        break;
+    default:
+        break;
     }
 }
 
@@ -668,7 +701,7 @@ void TitleMenuRootSequence::UpdateDifficulty(const MenuInput& Input, float Delta
 
     if (Input.IsCancelPressed())
     {
-        SetButtons({ TitleText::NewGame, TitleText::LoadGame, TitleText::Settings, TitleText::Quit }, 0);
+        SetButtons(kMainMenuTexts, 0);
         m_State = State::MainMenu;
         m_View.PlaySe(TitleSound::Cancel);
     }

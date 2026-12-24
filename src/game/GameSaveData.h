@@ -95,7 +95,7 @@ struct GameSaveData
 
     uint8_t m_bHasWhiteBook;                     // +0x0B00
     uint8_t m_UnreadB01[167];                    //
-    int8_t m_Fragments[kFragmentCount];          // +0x0BA8: in which place of the book's last page each lies, or none (0x1403BBCD0, read)
+    int8_t m_Fragments[kFragmentCount];          // +0x0BA8: the place of each on the book's last page, as they came, or none (0x1403BBCD0, read)
     uint8_t m_NewFragments;                      // +0x0BAD: a flag for each that the page has not shown yet
     uint8_t m_UnreadBAE[10];                     //
     uint8_t m_NewFish[kFishCount];               // +0x0BB8: whether the record of a fish has not been looked at yet
@@ -148,6 +148,7 @@ static_assert(offsetof(GameSaveData, m_WordsBefore) == 0x758 && offsetof(GameSav
 static_assert(offsetof(GameSaveData, m_NewFragments) == 0xBAD && offsetof(GameSaveData, m_NewFish) == 0xBB8);
 static_assert(offsetof(GameSaveData, m_NewStories) == 0x1228);
 static_assert(offsetof(GameSaveData, m_bHasWhiteBook) == 0xB00 && offsetof(GameSaveData, m_SnowFlags) == 0xC30);
+static_assert(offsetof(GameSaveData, m_Fragments) == 0xBA8);
 static_assert(offsetof(GameSaveData, m_KaineItems) == 0xE44 && offsetof(GameSaveData, m_KaineMagic) == 0x1154);
 static_assert(offsetof(GameSaveData, m_bIsQuickSave_maybe) == 0xBD8 && offsetof(GameSaveData, m_Date) == 0x117E);
 static_assert(offsetof(GameSaveData, m_Unread1198) == 0x1198 && offsetof(GameSaveData, m_Checksum) == 0x9250);

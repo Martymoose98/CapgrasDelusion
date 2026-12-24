@@ -217,6 +217,29 @@ void GameProgress::SetItemCount(int32_t Item, int32_t Count) noexcept
     }
 }
 
+void GameProgress::SetWeaponLevel(int32_t Weapon, int32_t Level) noexcept
+{
+    static constexpr int32_t kLastLevel = 3;
+
+    if (IsInside(Weapon, GameSaveData::kWeaponCount) && (Level >= 0 || m_Data.m_Weapon != Weapon))
+    {
+        m_Data.m_WeaponLevels[Weapon] = static_cast<int8_t>(std::clamp(Level, GameSaveData::kNone, kLastLevel));
+    }
+}
+
+void GameProgress::GiveCastleKey(int32_t Key) noexcept
+{
+    if (IsInside(Key, GameSaveData::kFragmentCount) && m_Data.m_Fragments[Key] == GameSaveData::kNone)
+    {
+        m_Data.m_Fragments[Key] = static_cast<int8_t>(*std::ranges::max_element(m_Data.m_Fragments) + 1);
+    }
+}
+
+void GameProgress::TakeCastleKeys(void) noexcept
+{
+    std::ranges::fill(m_Data.m_Fragments, static_cast<int8_t>(GameSaveData::kNone));
+}
+
 void GameProgress::SetTutorialSeen(int32_t Tutorial) noexcept
 {
     static constexpr int32_t kTutorialCount = 128;

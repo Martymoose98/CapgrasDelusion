@@ -153,6 +153,10 @@ If you have played the game on this PC, the title takes the language, the button
 save file is only read, never written, and `--save none` leaves it alone. What you save here goes into a folder of this program's own,
 `CapgrasDelusion\save` in your local data, or into `--save-folder`.
 
+**Chapters**, which the game itself does not have: the title's menu has an entry of ours, with a list of the places to which the story leads.
+The game begins there with what a player has by then. For the tasks that have no fixed order it also asks which are done, and allows only
+what the game does.
+
 **The scenes of the story** can be looked at one by one, which the game itself has nothing for. `--scenes` lists all that the archives
 have, with the map and the length of each and what is still missing in it; typing filters the list, and Enter plays the chosen one in its
 map, with sound, voices and captions:

@@ -284,6 +284,8 @@ static void GiveNumbers(ActorPlayable& Player, const StatusSpec* pSpec) noexcept
         Numbers.SetLevel(Numbers.GetLevel(), false, false);
     }
 
+    Numbers.LevelUp(); // ours: a game that begins at a chapter has the experience, and gets its level here
+
     Player.SetParameters(&Numbers);
 }
 

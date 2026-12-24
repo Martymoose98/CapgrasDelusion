@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 
+#include "game/ChapterMenu.h"
 #include "game/MenuInput.h"
 #include "game/TextLanguage.h"
 
@@ -22,6 +23,7 @@ enum class TitleNode : uint32_t
     Toylogic,
     LogoBackground,
     Fade,
+    Button5, // ours: the fourth button once more, a row further down
 };
 
 /** @brief The markers the title plays. */
@@ -56,7 +58,7 @@ struct TitleNodePath
 
 TitleNodePath GetTitleNodePath(TitleNode Node) noexcept;
 
-/** @brief What a menu button can say. The numbers are retail's (0x1404F28E0, read). */
+/** @brief What a menu button can say. The numbers but the last are retail's (0x1404F28E0, read). */
 enum class TitleText : uint32_t
 {
     PressAnyButton = 0,
@@ -69,6 +71,7 @@ enum class TitleText : uint32_t
     Profile = 7, // consoles
     Quit = 8,
     None = 9,
+    Chapters = 10, // ours: there is no picture of it
 };
 
 /** @brief The yes/no windows of the title. The numbers are retail's (0x1404F1020, 0x1404F0DE0, read). */
@@ -170,6 +173,7 @@ public:
         MainMenu = 5,
         Difficulty = 6,
         Rename = 7,
+        Chapters = 8, // ours
     };
 
     /** @brief Where to begin: TitleMenuContext +0x20 (read at 0x1404EEB60). */
@@ -187,6 +191,7 @@ public:
         LoadGame = 1,
         Settings = 2,
         None = 3,
+        Chapter = 4, // ours: one of GetChapters
     };
 
     enum class Difficulty : uint32_t
@@ -196,7 +201,7 @@ public:
         Hard = 2,
     };
 
-    static constexpr int32_t kButtonCount = 4;
+    static constexpr int32_t kButtonCount = 5; // DELIBERATE DIFFERENCE: retail has four, and nothing about chapters
     static constexpr int32_t kNoMusic = -1;
 
     TitleMenuRootSequence(TitleMenuView& View, TextLanguage Language, const TitleSaveInfo& Saves);
@@ -220,6 +225,9 @@ public:
     TitleText GetButtonText(int32_t Button) const { return m_Texts.at(static_cast<size_t>(Button)); }
     bool IsButtonEnabled(int32_t Button) const { return m_IsEnabled.at(static_cast<size_t>(Button)); }
 
+    /** @brief The choice of a chapter. Ours. */
+    const ChapterMenu& GetChapters(void) const noexcept { return m_Chapters; }
+
     /** @brief Whether input would count now. Ours, for tests. */
     bool IsListening(void) const;
 
@@ -235,6 +243,7 @@ private:
     void UpdateLoadSettings(void);
     void UpdateMainMenu(const MenuInput& Input, float DeltaSeconds);
     void UpdateDifficulty(const MenuInput& Input, float DeltaSeconds);
+    void UpdateChapters(const MenuInput& Input, float DeltaSeconds);
     void UpdateDialog(void);
 
     void EndLogos(void);
@@ -263,6 +272,7 @@ private:
     TitleMenuView& m_View;
     TextLanguage m_Language;
     TitleSaveInfo m_Saves;
+    ChapterMenu m_Chapters;
 
     State m_State = State::Logos;                       // +0x40
     Result m_Result = Result::None;                     // +0x44
@@ -274,7 +284,7 @@ private:
     float m_Timer = 0.0f;                               // +0x98 in the logos, +0xA0 at "press any button"
     TitleNode m_Logo = TitleNode::SquareEnix;           // LogoBaseWidget +0x90
     TitleDialog m_Dialog = TitleDialog::Quit;           // +0xA8
-    TextSet m_Texts = { TitleText::None, TitleText::None, TitleText::None, TitleText::None };
+    TextSet m_Texts = { TitleText::None, TitleText::None, TitleText::None, TitleText::None, TitleText::None };
     std::array<bool, kButtonCount> m_IsEnabled = {};
     bool m_bIsReplicantMovie = true;                    // +0xA4
     bool m_bOpensTitle = false;                         // +0xA5

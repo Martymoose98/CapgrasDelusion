@@ -34,12 +34,14 @@
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
 #include "game/CTitleTask.h"
+#include "game/Chapters.h"
 #include "game/CActorModelBase.h"
 #include "game/CollisionWorld.h"
 #include "game/GameApplication.h"
 #include "game/GameDifficult.h"
 #include "game/GameMenus.h"
 #include "game/GameOverScreen.h"
+#include "game/GameProgress.h"
 #include "game/GameSaveDataManager.h"
 #include "game/InputManager.h"
 #include "game/LargeMapScreen.h"
@@ -379,7 +381,14 @@ protected:
             m_Level.FollowGame();
             UIManager::GetInstance().Register(UIManager::Menu::Title, m_Title);
             UIManager::GetInstance().Register(UIManager::Menu::NameInput, m_Name);
-            CScriptMan::GetInstance().StartGame(GetFirstPart(m_Options.m_StartMode));
+
+            if (const auto First = m_Options.FindChapter())
+            {
+                Chapters::Begin(*First->first, First->second, GameProgress::GetInstance());
+            }
+
+            CScriptMan::GetInstance().StartGame(m_Options.m_Chapter.empty() ? GetFirstPart(m_Options.m_StartMode)
+                                                                            : CScriptMan::NextPart::Game);
         }
     }
 

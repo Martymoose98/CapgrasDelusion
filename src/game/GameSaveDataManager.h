@@ -221,6 +221,9 @@ public:
     /** @brief Whether that save file is whole. 0x1403BD7B0 (read). */
     bool IsSlotValid(int32_t Slot) const noexcept;
 
+    /** @brief What the player is called in the file that was saved last; empty without one. Ours, for the choice of a chapter. */
+    std::string FindNewestName(void) const;
+
     /** @brief What the title has to know; a new player's when nothing is loaded. */
     TitleSaveInfo GetTitleInfo(void) const noexcept;
 

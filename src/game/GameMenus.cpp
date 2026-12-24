@@ -83,6 +83,14 @@ uint32_t GameMenus::GetTitleDifficulty(void) const
     return static_cast<uint32_t>(Difficulty);
 }
 
+const ChapterMenu* GameMenus::GetTitleChapter(void) const
+{
+    TitleScreen* const pTitle = FindTitle();
+    const TitleMenuRootSequence* const pMenu = pTitle != nullptr ? pTitle->GetMenu() : nullptr;
+
+    return pMenu != nullptr ? &pMenu->GetChapters() : nullptr;
+}
+
 void GameMenus::CloseTitle(void)
 {
     UIManager::GetInstance().Close(Menu::Title);

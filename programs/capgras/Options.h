@@ -8,6 +8,7 @@
 
 #include "LevelViewTask.h"
 #include "SceneViewTask.h"
+#include "game/Chapters.h"
 #include "game/TitleMenu.h"
 #include "libtp/hid/Keyboard.h"
 
@@ -67,6 +68,7 @@ struct Options
     int32_t m_TalkKind = 0;         // TalkWindowKind; 0 for the usual one
     std::optional<int32_t> m_Caption;
     std::vector<int32_t> m_Flags;   // of the story, for a script
+    std::vector<int32_t> m_Chapter; // where the game begins, from 1 on, and then the chapters whose tasks are done before it
     std::vector<std::pair<int32_t, int32_t>> m_Things; // that the player has: the number and how many
     int32_t m_Money = 0;                               // more than there is
     std::vector<int32_t> m_Info;    // an information window, and the numbers for the tags in its text
@@ -99,6 +101,9 @@ struct Options
 
     /** @brief False when there is an option or a value that is not known. */
     bool Parse(int32_t Count, char** Arguments);
+
+    /** @brief The chapter where the game begins and the tasks that are done before it; none without --chapter, or if that cannot be. */
+    std::optional<std::pair<const Chapter*, StoryTasks>> FindChapter(void) const noexcept;
 
     /** @brief A model without a map has no light of its own to be seen by. */
     uint32_t GetShownPicture(void) const noexcept

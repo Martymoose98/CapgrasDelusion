@@ -860,6 +860,10 @@ add_library(game STATIC
     src/game/CameraShakes.h
     src/game/CameraStatus.h
     src/game/CaptionTexts.cpp
+    src/game/ChapterMenu.cpp
+    src/game/ChapterMenu.h
+    src/game/Chapters.cpp
+    src/game/Chapters.h
     src/game/CaptionTexts.h
     src/game/CollisionWorld.cpp
     src/game/CollisionWorld.h

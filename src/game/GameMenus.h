@@ -31,6 +31,9 @@ public:
 
     /** @brief The one that was chosen for a new game, 0 to 2. */
     uint32_t GetTitleDifficulty(void) const;
+
+    /** @brief The one that was chosen, and what is done before it. Only after Result::Chapter. Ours. */
+    const ChapterMenu* GetTitleChapter(void) const;
     void CloseTitle(void);
 
     /** @brief Nothing of it is left. */

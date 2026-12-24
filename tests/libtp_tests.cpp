@@ -53,6 +53,7 @@
 #include "game/CTitleTask.h"
 #include "game/CameraLook.h"
 #include "game/CameraShakes.h"
+#include "game/Chapters.h"
 #include "game/CollisionWorld.h"
 #include "game/EnvironmentAreas.h"
 #include "game/FlagPoints.h"
@@ -60,6 +61,7 @@
 #include "game/OptionMenu.h"
 #include "game/OptionSettings.h"
 #include "game/GameSaveDataManager.h"
+#include "game/GameProgress.h"
 #include "game/GroundMaterials.h"
 #include "game/InfoWindow.h"
 #include "game/InputManager.h"
@@ -3163,16 +3165,17 @@ static void TestTitleFlow(void)
     const Title& Menu = Bench.m_Title;
     Bench.GoToMainMenu();
     CHECK(Menu.GetState() == Title::State::MainMenu && Menu.GetSelection() == 0);
-    CHECK(Menu.GetButtonText(0) == TitleText::NewGame && Menu.GetButtonText(3) == TitleText::Quit);
+    CHECK(Menu.GetButtonText(0) == TitleText::NewGame && Menu.GetButtonText(4) == TitleText::Quit);
     CHECK(Menu.IsButtonEnabled(1)); // Load Game without a save
 
     // One picture in each of the three layers of each button, and nothing for the other texts and languages.
     CHECK(Bench.m_View.m_Visible.count("2:off_txtimg/off_newgame_02en") == 1);
-    CHECK(Bench.m_View.m_Visible.count("5:enter_txtimg/on_quit_02en") == 1);
-    CHECK(Bench.m_View.m_Visible.size() == 3 * 4 + 1); // and mark_tm
+    CHECK(Bench.m_View.m_Visible.count("12:enter_txtimg/on_quit_02en") == 1);
+    CHECK(Bench.m_View.m_Visible.count("5:enter_txtimg/on_setting_02en") == 1);
+    CHECK(Bench.m_View.m_Visible.size() == 3 * 4 + 1); // and mark_tm; the chapters have no picture
 
     Bench.Press(&MenuInput::m_PadUp);
-    CHECK(Menu.GetSelection() == 3 && Bench.m_View.IsAtMarker(TitleNode::Button4, TitleMarker::Select));
+    CHECK(Menu.GetSelection() == 4 && Bench.m_View.IsAtMarker(TitleNode::Button5, TitleMarker::Select));
     CHECK(Bench.m_View.IsAtMarker(TitleNode::Button1, TitleMarker::Normal));
     Bench.Press(&MenuInput::m_KeyDown);
     CHECK(Menu.GetSelection() == 0);
@@ -3180,7 +3183,7 @@ static void TestTitleFlow(void)
 
     Bench.Press(&MenuInput::m_KeyDecide);
     CHECK(Menu.GetState() == Title::State::Difficulty && Menu.GetSelection() == 1);
-    CHECK(Menu.GetButtonText(1) == TitleText::Normal && !Menu.IsButtonEnabled(3));
+    CHECK(Menu.GetButtonText(1) == TitleText::Normal && !Menu.IsButtonEnabled(3) && !Menu.IsButtonEnabled(4));
 
     Bench.Press(&MenuInput::m_PadUp);
     Bench.Press(&MenuInput::m_PadUp);
@@ -3208,10 +3211,11 @@ static void TestTitleWindows(void)
     // The window of "quit": nothing else counts while it is open.
     Bench.Press(&MenuInput::m_PadDown);
     Bench.Press(&MenuInput::m_PadDown);
+    Bench.Press(&MenuInput::m_PadDown);
     Bench.Press(&MenuInput::m_PadDecide);
     CHECK((Bench.m_View.m_Dialogs == std::vector<TitleDialog>{ TitleDialog::Quit }));
     Bench.Press(&MenuInput::m_PadDown);
-    CHECK(Bench.m_Title.GetSelection() == 3);
+    CHECK(Bench.m_Title.GetSelection() == 4);
 
     Bench.m_View.m_Answer = DialogAnswer::No;
     Bench.Settle();
@@ -3228,6 +3232,216 @@ static void TestTitleWindows(void)
     Bench.RunUntil(Title::State::PressAnyButton);
     CHECK((Bench.m_View.m_Movies == std::vector<std::string>{ "MOVIE_ATRACT_REPLICANT" }));
     CHECK(Bench.m_View.IsAtMarker(TitleNode::Title, TitleMarker::Show));
+}
+
+static void TestTitleChapters(void)
+{
+    using Title = TitleMenuRootSequence;
+    using Page = ChapterMenu::Page;
+
+    TitleBench Bench(TextLanguage::English);
+    const ChapterMenu& Chosen = Bench.m_Title.GetChapters();
+    const std::span<const Chapter> All = Chapters::GetAll();
+    const auto FirstTask = std::ranges::find(All, StoryTask_Mountain, &Chapter::m_Task) - All.begin();
+    const auto FirstOfSecond = std::ranges::find(All, true, &Chapter::m_bIsSecondHalf) - All.begin();
+
+    // In and out again.
+    Bench.GoToMainMenu();
+    Bench.Press(&MenuInput::m_PadDown);
+    Bench.Press(&MenuInput::m_PadDown);
+    CHECK(Bench.m_Title.GetButtonText(Bench.m_Title.GetSelection()) == TitleText::Chapters);
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK(Bench.m_Title.GetState() == Title::State::Chapters && Chosen.GetPage() == Page::Chapters && Chosen.GetSelection() == 0);
+    Bench.Press(&MenuInput::m_PadCancel);
+    CHECK(Bench.m_Title.GetState() == Title::State::MainMenu && Bench.m_Title.GetSelection() == 2);
+    Bench.Press(&MenuInput::m_PadDecide);
+
+    // The two columns: each goes round in itself.
+    Bench.Press(&MenuInput::m_KeyUp);
+    CHECK(Chosen.GetSelection() == FirstOfSecond - 1);
+    Bench.Press(&MenuInput::m_KeyRight);
+    CHECK(Chosen.GetSelection() == 2 * FirstOfSecond - 1);
+    Bench.Press(&MenuInput::m_KeyLeft);
+    Bench.Press(&MenuInput::m_KeyDown);
+    CHECK(Chosen.GetSelection() == 0);
+    Bench.Press(&MenuInput::m_KeyRight);
+    CHECK(Chosen.GetSelection() == FirstOfSecond && Chosen.GetChapter().m_bIsSecondHalf);
+    Bench.Press(&MenuInput::m_KeyUp);
+    CHECK(Chosen.GetSelection() == static_cast<int32_t>(All.size()) - 1);
+    Bench.Press(&MenuInput::m_KeyDown);
+
+    while (Chosen.GetSelection() < FirstTask)
+    {
+        Bench.Press(&MenuInput::m_KeyDown);
+    }
+
+    // The tasks before it: the forest is there or not, and the cliff brings the forest with it.
+    Bench.Press(&MenuInput::m_KeyDecide);
+    CHECK(Chosen.GetPage() == Page::Tasks && Chosen.GetDone() == StoryTask_None && !Bench.m_Title.IsDone());
+    CHECK(Chosen.GetTaskRow(Chosen.GetSelection()).m_Task == StoryTask_None); // the row to begin
+
+    const auto GoTo = [&Bench, &Chosen](StoryTask Task)
+    {
+        for (int32_t Row = 0; Row < ChapterMenu::kTaskRowCount && Chosen.GetTaskRow(Chosen.GetSelection()).m_Task != Task; ++Row)
+        {
+            Bench.Press(&MenuInput::m_PadDown);
+        }
+
+        return Chosen.GetTaskRow(Chosen.GetSelection());
+    };
+
+    CHECK(GoTo(StoryTask_Cliff).m_bCanChange);
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK(Chosen.GetDone() == (StoryTask_Forest | StoryTask_Cliff) && GoTo(StoryTask_Forest).m_bIsDone);
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK(Chosen.GetDone() == StoryTask_None);
+    CHECK(!GoTo(StoryTask_Desert).m_bCanChange); // it needs the chapter itself
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK(Chosen.GetDone() == StoryTask_None);
+
+    // One page back, and in again to begin.
+    Bench.Press(&MenuInput::m_PadCancel);
+    CHECK(Chosen.GetPage() == Page::Chapters && Chosen.GetSelection() == FirstTask);
+    Bench.Press(&MenuInput::m_PadDecide);
+    Bench.Press(&MenuInput::m_PadDecide);
+    CHECK(Bench.m_Title.IsDone() && Bench.m_Title.GetResult() == Title::Result::Chapter && Chosen.GetChapter().m_Task == StoryTask_Mountain);
+    CHECK(Bench.m_View.IsAtMarker(TitleNode::Title, TitleMarker::Hide));
+
+    // The mouse: a row under it is chosen, and a click there decides.
+    TitleBench Mouse(TextLanguage::English);
+    Mouse.GoToMainMenu();
+    Mouse.Press(&MenuInput::m_PadDown);
+    Mouse.Press(&MenuInput::m_PadDown);
+    Mouse.Press(&MenuInput::m_PadDecide);
+
+    static constexpr int32_t kUnderMouse = 3;
+    const ChapterMenu::Box Place = ChapterMenu::GetChapterBox(kUnderMouse);
+    MenuInput Click;
+    Click.m_bIsActive = true;
+    Click.m_bHasMouseMoved = true;
+    Click.m_MouseX = (Place.m_Left + Place.m_Right) / 2.0f / 1920.0f;
+    Click.m_MouseY = (Place.m_Top + Place.m_Bottom) / 2.0f / 1080.0f;
+    Mouse.Step(Click);
+    CHECK(Mouse.m_Title.GetChapters().GetSelection() == kUnderMouse && !Mouse.m_Title.IsInTransition());
+    Click.m_MouseLeft = BUTTON_PRESSED;
+    Mouse.Step(Click);
+    Mouse.Settle();
+    CHECK(Mouse.m_Title.IsDone() && Mouse.m_Title.GetResult() == Title::Result::Chapter);
+}
+
+/** @brief Which tasks can be done before which, found once more in another way: by playing all orders. */
+static void PlayTasks(StoryTasks Done, std::set<StoryTasks>& Seen)
+{
+    if (!Seen.insert(Done).second)
+    {
+        return;
+    }
+
+    for (int32_t Bit = 0; Bit < kStoryTaskCount; ++Bit)
+    {
+        const auto Next = static_cast<StoryTask>(1u << Bit);
+
+        if (Chapters::CanBegin(Done, Next))
+        {
+            PlayTasks(Done | Next, Seen);
+        }
+    }
+}
+
+static void TestChapterTasks(void)
+{
+    CHECK(Chapters::CanBegin(StoryTask_None, StoryTask_Mountain) && Chapters::CanBegin(StoryTask_None, StoryTask_Forest));
+    CHECK(!Chapters::CanBegin(StoryTask_None, StoryTask_Cliff) && !Chapters::CanBegin(StoryTask_None, StoryTask_Harbour));
+
+    // The list has one line for the cliff and the harbour: after the forest it is the cliff.
+    CHECK(Chapters::CanBegin(StoryTask_Mountain, StoryTask_Harbour));
+    CHECK(!Chapters::CanBegin(StoryTask_Mountain | StoryTask_Forest, StoryTask_Harbour));
+    CHECK(Chapters::CanBegin(StoryTask_Mountain | StoryTask_Forest | StoryTask_Cliff, StoryTask_Harbour));
+
+    // The mountain is there again after another task; the desert comes at once after the harbour.
+    CHECK(!Chapters::CanBegin(StoryTask_Mountain, StoryTask_MountainAgain));
+    CHECK(Chapters::CanBegin(StoryTask_Mountain | StoryTask_Forest, StoryTask_MountainAgain));
+    CHECK(!Chapters::CanBegin(StoryTask_Mountain | StoryTask_Harbour, StoryTask_Forest));
+    CHECK(Chapters::CanBegin(StoryTask_Mountain | StoryTask_Harbour, StoryTask_Desert));
+
+    std::set<StoryTasks> Seen;
+    PlayTasks(StoryTask_None, Seen);
+    CHECK(Seen.contains(StoryTask_All) && Seen.size() < StoryTask_All / 2);
+
+    for (StoryTasks Done = 0; Done <= StoryTask_All; ++Done)
+    {
+        CHECK(Chapters::IsPossible(Done) == Seen.contains(Done));
+    }
+
+    CHECK(!Chapters::IsPossible(StoryTask_All + 1));
+
+    // Whatever is changed on the page, the chapter can still begin, and only the one answer asked for leads the others.
+    for (const Chapter& Next : Chapters::GetAll())
+    {
+        const StoryTasks Fewest = Chapters::GetFewest(Next);
+        CHECK(Chapters::Fits(Next, Fewest));
+
+        for (const StoryTasks Done : Seen)
+        {
+            if (!Chapters::Fits(Next, Done))
+            {
+                continue;
+            }
+
+            for (int32_t Bit = 0; Bit < kStoryTaskCount; ++Bit)
+            {
+                const auto Task = static_cast<StoryTask>(1u << Bit);
+                const std::optional<StoryTasks> Changed = Chapters::Change(Next, Done, Task);
+                CHECK(!Changed || (Chapters::Fits(Next, *Changed) && (*Changed & Task) != (Done & Task)));
+                CHECK(!Changed || (*Changed & Done) == ((Done & Task) != 0 ? *Changed : Done));
+            }
+        }
+    }
+}
+
+static void TestChapterBegins(void)
+{
+    using Set = GameProgress::Set;
+
+    static constexpr int32_t kHelpFlagCount = 153; // those before the story's own
+
+    GameProgress& Progress = GameProgress::GetInstance();
+    const GameSaveData& Data = Progress.GetData();
+    Progress.StartNewGame();
+    strcpy_s(Progress.GetData().m_PlayerName, "Anna");
+    int32_t Experience = -1;
+
+    for (const Chapter& Next : Chapters::GetAll())
+    {
+        const StoryTasks Fewest = Chapters::GetFewest(Next);
+        Chapters::Begin(Next, Fewest, Progress);
+        CHECK(std::string(Data.m_Phase) == Next.m_pMap && Data.m_Entrance == Next.m_Entrance && std::string(Data.m_PlayerName) == "Anna");
+        CHECK(Progress.IsFlagOn(Set::Game, kHelpFlagCount));
+        CHECK(Progress.IsFlagOn(Set::Game, Next.m_LastFlag) && !Progress.IsFlagOn(Set::Game, Next.m_LastFlag + 1));
+        CHECK(Data.m_WeaponLevels[0] == 0 && Data.m_WeaponLevels[13] == -1);
+
+        // Nobody is weaker later on, as long as the tasks do not begin.
+        if (Next.m_Task == StoryTask_None)
+        {
+            CHECK(Data.m_Experience[0] >= Experience);
+            Experience = Data.m_Experience[0];
+        }
+    }
+
+    // At the end all is done, and there are five keys, no two of them the same.
+    CHECK(Progress.IsFlagOn(Set::Game, 745) && Progress.IsFlagOn(Set::Game, 782) && Progress.IsFlagOn(Set::Game, 807));
+    CHECK(Progress.IsFlagOn(Set::Game, 828) && !Progress.IsFlagOn(Set::Game, 1286));
+    CHECK((std::set<int8_t>(std::begin(Data.m_Fragments), std::end(Data.m_Fragments)) == std::set<int8_t>{ 0, 1, 2, 3, 4 }));
+
+    // A task that begins: chosen, and not over; what is done before it is.
+    const auto Cliff = std::ranges::find(Chapters::GetAll(), StoryTask_Cliff, &Chapter::m_Task);
+    Chapters::Begin(*Cliff, StoryTask_Forest, Progress);
+    CHECK(Progress.IsFlagOn(Set::Game, 1290) && Progress.IsFlagOn(Set::Game, 797) && !Progress.IsFlagOn(Set::Game, 798));
+    CHECK(Progress.IsFlagOn(Set::Game, 828) && !Progress.IsFlagOn(Set::Game, 1291) && !Progress.IsFlagOn(Set::Game, 738));
+    CHECK(Data.m_Fragments[0] == 0 && Data.m_Fragments[1] == 1 && Data.m_Fragments[3] == -1 && Data.m_bHasWhiteBook == 1);
+    CHECK(Progress.HasMagic(10) && Progress.HasMagic(3) && Data.m_MagicSlots[0] == 6 && Data.m_MagicSlots[1] == 3);
+
+    Progress.StartNewGame();
 }
 
 /** @brief Notes what an information window asks for, one letter each. */
@@ -4418,7 +4632,7 @@ static void TestTitleRepeat(void)
     Mouse.m_bIsActive = true;
     Mouse.m_MouseY = 2.0f;
     Bench.Step(Mouse);
-    CHECK(Bench.m_Title.GetSelection() == 1);
+    CHECK(Bench.m_Title.GetSelection() == 0);
     Mouse.m_bHasMouseMoved = true;
     Bench.Step(Mouse);
     CHECK(Bench.m_Title.GetSelection() == 2);
@@ -7850,6 +8064,9 @@ int main(void)
     TestNameInput();
     TestTitleFlow();
     TestTitleWindows();
+    TestTitleChapters();
+    TestChapterTasks();
+    TestChapterBegins();
     TestTitleLocked();
     TestTitleRepeat();
     TestInfoWindowText();

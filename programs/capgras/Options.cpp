@@ -393,6 +393,7 @@ const char* Options::GetUsage(void) noexcept
            "           [--no-scenes]: those of the story are over as soon as a script starts them\n"
            "           [--radio <number>] [--talk <number>[,<kind of window>]] [--info <number>[,<number for a tag>]...]\n"
            "           [--caption <number>], as soon as a map with --view is there\n"
+           "           [--chapter <number>[,<number of one that is done before it>]...]: the game begins there, without the title\n"
            "           [--flags <number>,...]: flags of the story that are on before a map with --scripts begins\n"
            "           [--things <number>[:<count>],...], what the player has in a map with --view; from 1000 on they are weapons\n"
            "           [--gpu-times <out.csv>: how long the GPU works on each pass, over the last half of --frames]\n"
@@ -594,6 +595,27 @@ static bool ParseNumbers(const char* Value, std::vector<int32_t>& Numbers)
     }
 }
 
+std::optional<std::pair<const Chapter*, StoryTasks>> Options::FindChapter(void) const noexcept
+{
+    const std::span<const Chapter> All = Chapters::GetAll();
+    const auto IsThere = [&All](int32_t Number) { return Number >= 1 && static_cast<size_t>(Number) <= All.size(); };
+
+    if (m_Chapter.empty() || !std::ranges::all_of(m_Chapter, IsThere))
+    {
+        return std::nullopt;
+    }
+
+    const Chapter& First = All[static_cast<size_t>(m_Chapter.front()) - 1];
+    StoryTasks Done = m_Chapter.size() > 1 ? StoryTask_None : Chapters::GetFewest(First);
+
+    for (size_t Index = 1; Index < m_Chapter.size(); ++Index)
+    {
+        Done |= All[static_cast<size_t>(m_Chapter[Index]) - 1].m_Task;
+    }
+
+    return Chapters::Fits(First, Done) ? std::optional(std::pair(&First, Done)) : std::nullopt;
+}
+
 bool Options::ParseValue(const std::string& Name, const char* Value)
 {
     if (Name == "--start")
@@ -751,6 +773,10 @@ bool Options::ParseValue(const std::string& Name, const char* Value)
     else if (Name == "--flags")
     {
         return ParseNumbers(Value, m_Flags);
+    }
+    else if (Name == "--chapter")
+    {
+        return ParseNumbers(Value, m_Chapter) && FindChapter().has_value();
     }
     else if (Name == "--money")
     {

@@ -83,6 +83,28 @@ private:
     /** @brief The copyright line; the texts are looked up in the PACKs that OnInitialize has loaded. */
     void SetTexts(void);
 
+    /** @brief The fourth button once more, a row further down, with nothing else of the title. */
+    bool CreateFifthButton(void);
+
+    /** @brief The word on the button for which the files have no picture. */
+    void AddChapterButton(void);
+
+    /** @brief The choice of a chapter, over everything else. */
+    void AddChapters(void);
+    void AddTasks(void);
+    std::string GetPlaceName(int32_t Text) const;
+
+    enum class Look : uint8_t
+    {
+        Usual,
+        Chosen,
+        Unusable,
+    };
+
+    /** @brief A line of our own. @param Left its left end, or its middle with IsCentred */
+    void AddLine(const std::string& Text, float Left, float Baseline, uint8_t Size, Look How, bool IsCentred = false);
+    void AddRow(const std::string& Text, const std::string& State, const ChapterMenu::Box& Place, Look How);
+
     /** @brief What the yes/no windows are made of. */
     void SetWindowFiles(void);
 
@@ -95,8 +117,10 @@ private:
     TitleSaveInfo m_Saves;
     std::map<std::string, tp::fnd::SharedHandle<tp::res::ResourcePack>> m_Packs;
     std::map<std::string, std::unique_ptr<tp::tanda::CompositionNode>> m_Roots; // by PACK
+    std::unique_ptr<tp::tanda::CompositionNode> m_FifthButton; // a whole title, of which only that is seen
     std::map<TitleNode, tp::tanda::CompositionNode*> m_Nodes;
     CTextDataMan m_Texts;
+    const tp::tanda::ResFontSdf* m_pFont = nullptr;
     std::unique_ptr<TitleMenuRootSequence> m_Menu;
     InfoWindowTexts m_WindowTexts;
     WindowInfoWidget m_WindowWidget;

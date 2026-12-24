@@ -5,6 +5,7 @@
 #include <iterator>
 #include <numeric>
 #include <system_error>
+#include <tuple>
 
 #include <Windows.h>
 #include <ShlObj.h>
@@ -319,6 +320,26 @@ const GameSaveData* GameSaveDataManager::GetSlot(int32_t Slot) const noexcept
     const bool IsThere = HasSlot(Slot);
 
     return IsThere ? reinterpret_cast<const GameSaveData*>(m_File.data() + kSlotsStart + static_cast<size_t>(Slot) * kSlotSize) : nullptr;
+}
+
+std::string GameSaveDataManager::FindNewestName(void) const
+{
+    const auto GetOrder = [](const GameSaveDate& Date)
+    { return std::tuple(Date.m_Year, Date.m_Month, Date.m_Day, Date.m_Hour, Date.m_Minute, Date.m_Second); };
+
+    const GameSaveData* pNewest = nullptr;
+
+    for (int32_t Slot = 0; Slot < kSlotCount; ++Slot)
+    {
+        const GameSaveData* const pFile = IsSlotValid(Slot) ? GetSlot(Slot) : nullptr;
+
+        if (pFile != nullptr && (pNewest == nullptr || GetOrder(pFile->m_Date) > GetOrder(pNewest->m_Date)))
+        {
+            pNewest = pFile;
+        }
+    }
+
+    return pNewest != nullptr ? std::string(pNewest->m_PlayerName, strnlen(pNewest->m_PlayerName, sizeof(pNewest->m_PlayerName))) : "";
 }
 
 /** @brief 0x140405E70 for the settings and 0x140079930 for the files (read). */

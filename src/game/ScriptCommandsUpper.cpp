@@ -74,6 +74,8 @@ static NextPart GetPartAfterTitle(TitleResult Choice) noexcept
         return NextPart::LoadGame;
     case TitleResult::Settings:
         return NextPart::Options;
+    case TitleResult::Chapter:
+        return NextPart::Game;
     default:
         return NextPart::Title;
     }
@@ -144,6 +146,16 @@ static bool StartTitle(ScriptCall& Call)
             const auto Language = static_cast<uint32_t>(Scripts.GetSettings().m_Language);
             GameSaveDataManager::GetInstance().ChangeSettings(Language).m_Difficulty = Menus.GetTitleDifficulty();
             snow::GameDifficult::GetInstance().SetLevel(static_cast<snow::GameDifficult::Level>(Menus.GetTitleDifficulty()));
+        }
+
+        if (const ChapterMenu* const pChapters = Menus.GetTitleChapter(); *Choice == TitleResult::Chapter && pChapters != nullptr)
+        {
+            if (const std::string Name = GameSaveDataManager::GetInstance().FindNewestName(); !Name.empty())
+            {
+                strncpy_s(GameProgress::GetInstance().GetData().m_PlayerName, Name.c_str(), _TRUNCATE);
+            }
+
+            Chapters::Begin(pChapters->GetChapter(), pChapters->GetDone(), GameProgress::GetInstance());
         }
 
         capgras::Log("the title is over; part %d of the game comes next", static_cast<int32_t>(Scripts.GetNextPart()));

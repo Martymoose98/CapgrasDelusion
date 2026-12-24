@@ -117,6 +117,15 @@ public:
      */
     int32_t AddItem(int32_t Item, int32_t Count) noexcept;
 
+    /** @brief A weapon at a level, 0 to 3, or none; the one in hand cannot be taken away. 0x1403BE340 (read). */
+    void SetWeaponLevel(int32_t Weapon, int32_t Level) noexcept;
+
+    /** @brief One of the five, which remembers how many came before it. One that is there already changes nothing. 0x1403BDF30 (read). */
+    void GiveCastleKey(int32_t Key) noexcept;
+
+    /** @brief 0x1403BDA30 (read). */
+    void TakeCastleKeys(void) noexcept;
+
     /** @brief The level of who is played, from 0. */
     int32_t GetLevel(void) const noexcept { return m_Data.m_bIsKaineStory == 1 ? m_Data.m_KaineLevel : m_Data.m_Level[0]; }
 

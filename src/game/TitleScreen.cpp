@@ -1,9 +1,13 @@
 #include "game/TitleScreen.h"
 
+#include <algorithm>
+#include <array>
 #include <cstring>
 #include <optional>
+#include <utility>
 
 #include "capgras/Log.h"
+#include "game/GameSaveDataManager.h"
 #include "game/TaskSound.h"
 #include "libtp/fwk/ResourceManager.h"
 #include "libtp/gx/GxCentral.h"
@@ -29,9 +33,16 @@ static constexpr const char* kWindowPacks[] = { InfoWindowTexts::kPackName, Wind
 /** @brief One node of every file the title shows, in the order of drawing: the black picture, the logos, the title. */
 static constexpr TitleNode kDrawOrder[] = { TitleNode::Fade, TitleNode::LogoBackground, TitleNode::Title };
 
+/** @brief The buttons of the menu, from the top. */
+static constexpr TitleNode kButtons[] = { TitleNode::Button1, TitleNode::Button2, TitleNode::Button3, TitleNode::Button4,
+                                          TitleNode::Button5 };
+
+static constexpr const char* kMenuListLayer = "menu_list";
+
 static constexpr TitleNode kAllNodes[] = {
     TitleNode::Title,   TitleNode::MenuList, TitleNode::Button1,    TitleNode::Button2,  TitleNode::Button3,        TitleNode::Button4,
     TitleNode::Warning, TitleNode::Warning2, TitleNode::SquareEnix, TitleNode::Toylogic, TitleNode::LogoBackground, TitleNode::Fade,
+    TitleNode::Button5,
 };
 
 /** @brief The part of a path before the first separator, which is then taken off. */
@@ -173,12 +184,18 @@ bool TitleScreen::CreateNodes(void)
         m_Roots[Path.m_Pack] = std::move(Root);
     }
 
+    if (!CreateFifthButton())
+    {
+        return false;
+    }
+
     for (const TitleNode Node : kAllNodes)
     {
         const TitleNodePath Path = GetTitleNodePath(Node);
         const char* Rest = Path.m_Layer;
         TakeFirst(Rest);
-        m_Nodes[Node] = dynamic_cast<CompositionNode*>(FindByPath(m_Roots[Path.m_Pack].get(), Rest));
+        CompositionNode* const pRoot = Node == TitleNode::Button5 ? m_FifthButton.get() : m_Roots[Path.m_Pack].get();
+        m_Nodes[Node] = dynamic_cast<CompositionNode*>(FindByPath(pRoot, Rest));
 
         if (m_Nodes[Node] == nullptr)
         {
@@ -186,6 +203,38 @@ bool TitleScreen::CreateNodes(void)
             return false;
         }
     }
+
+    return true;
+}
+
+bool TitleScreen::CreateFifthButton(void)
+{
+    static constexpr const char* kLastButtonLayer = "menu_btn_04";
+    static constexpr float kRowHeight = 50.0f; // from the third button to the fourth
+
+    const TitleNodePath Path = GetTitleNodePath(TitleNode::Title);
+    const std::string FileName = std::string(Path.m_Layer) + ".tanda";
+    m_FifthButton = CompositionNode::Create(*m_Packs[Path.m_Pack], FileName.c_str(), Path.m_Layer);
+
+    CompositionNode* const pList = m_FifthButton ? m_FifthButton->FindComposition(kMenuListLayer) : nullptr;
+    CompositionNode* const pButton = pList != nullptr ? pList->FindComposition(kLastButtonLayer) : nullptr;
+
+    if (pButton == nullptr)
+    {
+        return false;
+    }
+
+    for (const std::unique_ptr<NodeBase>& Child : m_FifthButton->GetChildren())
+    {
+        Child->SetVisible(Child.get() == pList);
+    }
+
+    for (const std::unique_ptr<NodeBase>& Child : pList->GetChildren())
+    {
+        Child->SetVisible(Child.get() == pButton);
+    }
+
+    pButton->SetOffset({ 0.0f, kRowHeight });
 
     return true;
 }
@@ -207,6 +256,7 @@ void TitleScreen::SetTexts(void)
         return;
     }
 
+    m_pFont = Font;
     Copyright->SetText(m_Texts.Get(kCopyrightText), *Font, LanguagePack);
 }
 
@@ -239,6 +289,8 @@ bool TitleScreen::OnFinalize(void)
     m_WindowWidget.HideWindow();
     m_Nodes.clear();
     m_Roots.clear();
+    m_FifthButton.reset();
+    m_pFont = nullptr;
     m_Renderer.Finalize();
     m_Packs.clear();
 
@@ -257,6 +309,16 @@ void TitleScreen::PlayMarker(TitleNode Node, TitleMarker Marker, bool IsForced)
     if (!FindNode(Node)->PlayMarker(GetTitleMarkerName(Marker), IsForced))
     {
         capgras::Log("%s has no marker %s", GetTitleNodePath(Node).m_Layer, GetTitleMarkerName(Marker));
+    }
+
+    // The fifth button comes and goes with the four.
+    if (Node == TitleNode::Title)
+    {
+        m_FifthButton->PlayMarker(GetTitleMarkerName(Marker), IsForced);
+    }
+    else if (Node == TitleNode::MenuList)
+    {
+        m_FifthButton->FindComposition(kMenuListLayer)->PlayMarker(GetTitleMarkerName(Marker), IsForced);
     }
 }
 
@@ -281,8 +343,6 @@ void TitleScreen::SetLayerVisible(TitleNode Node, const char* Layer, bool IsVisi
 /** @brief The whole area of a button's composition. Retail has hit layers for this (0x140089DF0), which are not read yet. */
 int32_t TitleScreen::FindButtonAt(float X, float Y) const
 {
-    static constexpr TitleNode kButtons[] = { TitleNode::Button1, TitleNode::Button2, TitleNode::Button3, TitleNode::Button4 };
-
     for (int32_t Index = 0; Index < static_cast<int32_t>(std::size(kButtons)); ++Index)
     {
         if (FindNode(kButtons[Index])->Contains({ X * kCanvasSize.m_X, Y * kCanvasSize.m_Y }))
@@ -362,9 +422,220 @@ void TitleScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
         Root->UpdateTree(Frame.m_DeltaSeconds);
     }
 
+    m_FifthButton->UpdateTree(Frame.m_DeltaSeconds);
+
     if (m_WindowWidget.GetRoot() != nullptr)
     {
         m_WindowWidget.GetRoot()->UpdateTree(Frame.m_DeltaSeconds);
+    }
+}
+
+void TitleScreen::AddLine(const std::string& Text, float Left, float Baseline, uint8_t Size, Look How, bool IsCentred)
+{
+    static constexpr std::array<float, 3> kColors[] = { { 0.90f, 0.88f, 0.84f }, { 0.01f, 0.01f, 0.01f }, { 0.42f, 0.41f, 0.39f } };
+
+    if (m_pFont == nullptr)
+    {
+        return;
+    }
+
+    tp::tanda::TextSource Style = {};
+    std::ranges::copy(kColors[static_cast<size_t>(How)], Style.m_Color);
+    Style.m_ScaleX = 1.0f;
+    Style.m_ScaleY = 1.0f;
+    Style.m_Size = Size;
+    Style.m_AlignX = IsCentred ? tp::tanda::TextAlignX::Center : tp::tanda::TextAlignX::Left;
+    m_Renderer.AddText(Text, Style, *m_pFont, *m_Packs[GetFontPackName(m_Language)], { Left, Baseline });
+}
+
+void TitleScreen::AddChapterButton(void)
+{
+    static constexpr const char* kText = "Chapters";
+    static constexpr uint8_t kSize = 28;
+    static constexpr int16_t kTracking = 220;
+    static constexpr float kBaselineShare = 0.36f; // of the size, below the middle
+
+    /** @brief The pictures that the others have, for the place and how much of them is seen, and how bright they are. */
+    struct Picture
+    {
+        const char* m_Path;
+        float m_Brightness;
+        bool m_bGlows;
+    };
+
+    static constexpr Picture kPictures[] = { { "off_txtimg/off_setting_02en", 0.085f, false },
+                                             { "on_txtimg/on_setting_02en", 0.69f, true },
+                                             { "enter_txtimg/on_setting_02en", 0.69f, true } };
+
+    // The glow is in the others' pictures; here the word is drawn some times more around itself, hardly seen each time.
+    static constexpr float kGlowPixels = 3.0f;
+    static constexpr float kGlowOpacity = 0.10f;
+    static constexpr int32_t kGlowSide = 1;
+
+    if (m_pFont == nullptr)
+    {
+        return;
+    }
+
+    for (int32_t Button = 0; Button < TitleMenuRootSequence::kButtonCount; ++Button)
+    {
+        if (m_Menu->GetButtonText(Button) != TitleText::Chapters)
+        {
+            continue;
+        }
+
+        for (const Picture& Next : kPictures)
+        {
+            const NodeBase* const pLike = FindByPath(FindNode(kButtons[Button]), Next.m_Path);
+
+            if (pLike == nullptr || !pLike->GetOwner()->IsDrawn() || pLike->GetOpacity() <= 0.0f)
+            {
+                continue;
+            }
+
+            const tp::tanda::Vector2 Size = pLike->GetSize();
+            const tp::tanda::Vector2 Middle = pLike->GetWorld().Apply({ Size.m_X / 2.0f, Size.m_Y / 2.0f });
+
+            tp::tanda::TextSource Style = {};
+            std::ranges::fill(Style.m_Color, Next.m_Brightness);
+            Style.m_ScaleX = 1.0f;
+            Style.m_ScaleY = 1.0f;
+            Style.m_Size = kSize;
+            Style.m_Tracking = kTracking;
+            Style.m_AlignX = tp::tanda::TextAlignX::Center;
+
+            const tp::res::ResourcePack& Pack = *m_Packs[GetFontPackName(m_Language)];
+            const tp::tanda::Vector2 Place = { Middle.m_X, Middle.m_Y + kBaselineShare * kSize };
+
+            for (int32_t Row = -kGlowSide; Next.m_bGlows && Row <= kGlowSide; ++Row)
+            {
+                for (int32_t Column = -kGlowSide; Column <= kGlowSide; ++Column)
+                {
+                    const tp::tanda::Vector2 Around = { Place.m_X + static_cast<float>(Column) * kGlowPixels,
+                                                        Place.m_Y + static_cast<float>(Row) * kGlowPixels };
+                    m_Renderer.AddText(kText, Style, *m_pFont, Pack, Around, pLike->GetOpacity() * kGlowOpacity);
+                }
+            }
+
+            m_Renderer.AddText(kText, Style, *m_pFont, Pack, Place, pLike->GetOpacity());
+        }
+    }
+}
+
+void TitleScreen::AddRow(const std::string& Text, const std::string& State, const ChapterMenu::Box& Place, Look How)
+{
+    static constexpr std::array<float, 4> kChosenRow = { 0.86f, 0.84f, 0.78f, 1.0f };
+    static constexpr float kIndent = 20.0f;
+    static constexpr float kStateLeft = 560.0f; // from the left of the row
+    static constexpr float kLetters = 34.0f;    // from the top of the row to the line
+    static constexpr uint8_t kSize = 28;
+
+    if (How == Look::Chosen)
+    {
+        m_Renderer.AddRectangle({ Place.m_Left, Place.m_Top }, { Place.m_Right, Place.m_Bottom }, kChosenRow);
+    }
+
+    AddLine(Text, Place.m_Left + kIndent, Place.m_Top + kLetters, kSize, How);
+    AddLine(State, Place.m_Left + kStateLeft, Place.m_Top + kLetters, kSize, How);
+}
+
+/** @brief A place as the game calls it, in the language of the texts. */
+std::string TitleScreen::GetPlaceName(int32_t Text) const
+{
+    static constexpr std::string_view kNameTag = "<NIER>";
+    static constexpr const char* kUsualName = "NIER";
+
+    if (Text == 0)
+    {
+        return "The end";
+    }
+
+    std::string Name = m_Texts.Get(Text);
+
+    if (const size_t Tag = Name.find(kNameTag); Tag != std::string::npos)
+    {
+        const std::string Player = GameSaveDataManager::GetInstance().FindNewestName();
+        Name.replace(Tag, kNameTag.size(), Player.empty() ? kUsualName : Player);
+    }
+
+    return Name;
+}
+
+static constexpr float kHeadingLine = 140.0f;
+static constexpr float kColumnLine = 236.0f;
+static constexpr uint8_t kHeadingSize = 48;
+static constexpr uint8_t kColumnSize = 28;
+
+void TitleScreen::AddChapters(void)
+{
+    static constexpr std::array<float, 4> kBehind = { 0.0f, 0.0f, 0.0f, 1.0f };
+    static constexpr float kKeysLine = 1000.0f;
+    static constexpr uint8_t kKeysSize = 22;
+
+    const ChapterMenu& Chapters = m_Menu->GetChapters();
+    const bool IsList = Chapters.GetPage() == ChapterMenu::Page::Chapters;
+    m_Renderer.AddRectangle({ 0.0f, 0.0f }, kCanvasSize, kBehind);
+
+    if (IsList)
+    {
+        AddLine("Chapters", kCanvasSize.m_X / 2.0f, kHeadingLine, kHeadingSize, Look::Usual, true);
+
+        for (int32_t Number = 0; Number < static_cast<int32_t>(Chapters::GetAll().size()); ++Number)
+        {
+            const Chapter& Next = Chapters::GetAll()[static_cast<size_t>(Number)];
+            const std::string Name = std::to_string(Number + 1) + ".  " + GetPlaceName(Next.m_PlaceText);
+            const ChapterMenu::Box Place = ChapterMenu::GetChapterBox(Number);
+            AddRow(Name, "", Place, Number == Chapters.GetSelection() ? Look::Chosen : Look::Usual);
+
+            if (Number == 0 || Next.m_bIsSecondHalf != Chapters::GetAll()[static_cast<size_t>(Number) - 1].m_bIsSecondHalf)
+            {
+                AddLine(Next.m_bIsSecondHalf ? "The second half" : "The first half", Place.m_Left, kColumnLine, kColumnSize, Look::Unusable);
+            }
+        }
+    }
+    else
+    {
+        AddTasks();
+    }
+
+    const bool HasPad = m_Input.IsPadInUse();
+    AddLine(HasPad ? (IsList ? "A: begin    B: back" : "A: change, begin    B: back")
+                   : (IsList ? "Enter, click: begin    Esc: back" : "Enter, click: change, begin    Esc: back"),
+            kCanvasSize.m_X / 2.0f, kKeysLine, kKeysSize, Look::Unusable, true);
+}
+
+/** @brief The name of the place that a task leads to, and whether it is the second time there. */
+static std::pair<int32_t, bool> FindTaskPlace(StoryTask Task) noexcept
+{
+    const std::span<const Chapter> All = Chapters::GetAll();
+    const auto Mine = std::ranges::find(All, Task, &Chapter::m_Task);
+
+    const bool IsAgain = std::any_of(All.begin(), Mine, [Mine](const Chapter& Before)
+                                     { return Before.m_Task != StoryTask_None && Before.m_PlaceText == Mine->m_PlaceText; });
+
+    return { Mine->m_PlaceText, IsAgain };
+}
+
+void TitleScreen::AddTasks(void)
+{
+    const ChapterMenu& Chapters = m_Menu->GetChapters();
+    const std::string Heading = std::to_string(Chapters.GetChapterNumber() + 1) + ".  " + GetPlaceName(Chapters.GetChapter().m_PlaceText);
+    AddLine(Heading, kCanvasSize.m_X / 2.0f, kHeadingLine, kHeadingSize, Look::Usual, true);
+    AddLine("What is done before it", ChapterMenu::GetTaskBox(0).m_Left, kColumnLine, kColumnSize, Look::Unusable);
+
+    for (int32_t Row = 0; Row < ChapterMenu::kTaskRowCount; ++Row)
+    {
+        const ChapterMenu::TaskRow Next = Chapters.GetTaskRow(Row);
+        const Look How = Row == Chapters.GetSelection() ? Look::Chosen : Next.m_bCanChange ? Look::Usual : Look::Unusable;
+
+        if (Next.m_Task == StoryTask_None)
+        {
+            AddRow("Begin", "", ChapterMenu::GetTaskBox(Row), How);
+            continue;
+        }
+
+        const auto [PlaceText, IsAgain] = FindTaskPlace(Next.m_Task);
+        AddRow(GetPlaceName(PlaceText) + (IsAgain ? ", again" : ""), Next.m_bIsDone ? "done" : "not yet", ChapterMenu::GetTaskBox(Row), How);
     }
 }
 
@@ -385,6 +656,14 @@ void TitleScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
     for (const TitleNode Node : kDrawOrder)
     {
         m_Renderer.Add(*m_Roots[GetTitleNodePath(Node).m_Pack]);
+    }
+
+    m_Renderer.Add(*m_FifthButton);
+    AddChapterButton();
+
+    if (m_Menu->GetState() == TitleMenuRootSequence::State::Chapters)
+    {
+        AddChapters();
     }
 
     // Above everything else.
