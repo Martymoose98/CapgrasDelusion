@@ -240,6 +240,7 @@ hurt him yet, and he goes through others. The player's actions also move the cam
 blow; all of these look at `BuddyTurn` and leave it when it is not the played one who acts.
 
 **The story** knows only the player. So he is played again, where she stood, when a scene begins, a script or a talk takes the player, a
-door, a mail box or somebody to talk to is used, she goes away, or the map ends.
+door, a mail box or somebody to talk to is used, she goes away, or the map ends. When it is done with him she takes over again by
+herself.
 
 Not built: her magic, the companion who fights, and Emil.

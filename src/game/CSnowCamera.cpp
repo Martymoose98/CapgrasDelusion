@@ -248,6 +248,19 @@ void CSnowCamera::Follow(const snow::ActorActionBody& Actor, bool IsBoy)
     }
 }
 
+void CSnowCamera::ChangeTo(const snow::ActorActionBody& Actor, bool IsBoy)
+{
+    if (!m_bHasStage)
+    {
+        Follow(Actor, IsBoy);
+        return;
+    }
+
+    m_Followed = Actor.GetHandle();
+    ReadStages(IsBoy);
+    UseStage(m_Stage, true);
+}
+
 void CSnowCamera::Begin(const snow::ActorActionBody& Actor)
 {
     m_Looks.fill({});

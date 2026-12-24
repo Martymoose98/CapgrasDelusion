@@ -256,6 +256,9 @@ public:
     /** @brief Whom it follows, beginning from behind. 0x140648FA0 and 0x140648D80 (read). */
     void Follow(const snow::ActorActionBody& Actor, bool IsBoy);
 
+    /** @brief Somebody else from now on, to whom it glides; it goes on looking the same way. Ours, for PartnerSwitch. */
+    void ChangeTo(const snow::ActorActionBody& Actor, bool IsBoy);
+
     /** @brief 38: how far it is from what it looks at, reached by a rate; 1 is at once. 0x140648E90 (read). */
     void SetDistance(float Metres, float Rate) noexcept;
 

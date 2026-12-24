@@ -16,7 +16,7 @@ namespace snow
  * @brief Ours, nothing of it is in retail: the hands move Kaine instead of the player for a while, and the player goes along and fights
  * by himself. She is the Kaine of the game's own table of those who can be played, with her actions, her weapon and the numbers that the
  * save has for her. What the story does it does with the player: for a scene, a talk, a door and the end of the map he is back at once,
- * where she was.
+ * where she was, and she takes over again when it is done with him.
  */
 class PartnerSwitch
 {
@@ -34,7 +34,7 @@ public:
 
     void Draw(void);
 
-    /** @brief The player is played again, in her place; nothing happens if he is already. */
+    /** @brief For the story: the player is played again, in her place, until it lets go of him. Nothing if he already is. */
     void Return(void);
 
     bool IsSwitched(void) const noexcept { return m_bIsSwitched; }
@@ -53,7 +53,7 @@ private:
     void Load(void);
     bool Prepare(void);
     bool CanLeave(const ActorPlayable& Who) const noexcept;
-    void TakeKaine(void);
+    void TakeKaine(bool InHisPlace);
     void TakePlayer(bool InHerPlace);
     void GiveLevel(void) const noexcept;
 
@@ -64,6 +64,8 @@ private:
 
     float m_WishSeconds = 0.0f; // that the wish still counts for
     bool m_bIsSwitched = false;
+    bool m_bGoesBack = false;    // the story has interrupted it
+    float m_QuietSeconds = 0.0f; // that nothing speaks against it
     PlayableManager::Packs m_Packs;
     WeaponMan m_Weapons;
     std::unique_ptr<ActorPlayable> m_Other; // she, or the player while she is played

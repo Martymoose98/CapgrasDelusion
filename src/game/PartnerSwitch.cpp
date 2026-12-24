@@ -124,6 +124,7 @@ void PartnerSwitch::Update(float Seconds)
         if (IsStoryBusy() || !IsWithPlayer || pPlayed->IsLedByScript() || pPlayed->IsStatusReserved())
         {
             Return();
+            m_bGoesBack = IsWithPlayer;
         }
         else if (WasAsked && CanLeave(*pPlayed))
         {
@@ -140,15 +141,25 @@ void PartnerSwitch::Update(float Seconds)
     // In her own part of the story she is the player.
     if (!IsWithPlayer || pPlayed->GetPlayerNumber() == PlayerSeed::kKaine)
     {
+        m_bGoesBack = m_bGoesBack && IsStoryBusy();
         return;
     }
 
+    static constexpr float kQuiet = 0.4f; // from one talk to the next it may be a few frames
+
     Load();
 
-    if (Prepare() && WasAsked && CanLeave(*pPlayed) && !IsStoryBusy() && !pKaine->IsLedByScript() && !pKaine->IsInAir() &&
-        pKaine->GetState() != CActorPartner::State::Down)
+    const bool IsKaineFree = !pKaine->IsLedByScript() && !pKaine->IsInAir() && pKaine->GetState() != CActorPartner::State::Down;
+    const bool IsFree = Prepare() && IsKaineFree && CanLeave(*pPlayed) && !IsStoryBusy() && CScriptMan::GetInstance().GetPause() == 0;
+    m_QuietSeconds = IsFree ? m_QuietSeconds + Seconds : 0.0f;
+
+    if (IsFree && WasAsked)
     {
-        TakeKaine();
+        TakeKaine(false);
+    }
+    else if (m_bGoesBack && m_QuietSeconds > kQuiet)
+    {
+        TakeKaine(true);
     }
 }
 
@@ -162,13 +173,20 @@ static void PutAt(ActorPlayable& Who, const CMatrix& Place)
     Who.GetWeapons().RequestReset(true);
 }
 
-void PartnerSwitch::TakeKaine(void)
+void PartnerSwitch::TakeKaine(bool InHisPlace)
 {
     PlayableManager& Players = PlayableManager::GetInstance();
-    const CActorPartner& Companion = *CompanionMan::GetInstance().Find(CompanionMan::Who::Kaine);
+    const CMatrix Hers = CompanionMan::GetInstance().Find(CompanionMan::Who::Kaine)->GetMatrix();
+    const CMatrix His = Players.GetPlayer()->GetMatrix();
 
     GiveLevel();
-    PutAt(*m_Other, Companion.GetMatrix());
+    PutAt(*m_Other, InHisPlace ? His : Hers);
+
+    if (InHisPlace)
+    {
+        PutAt(*Players.GetPlayer(), Hers);
+    }
+
     m_Other->TakeRulesOf(*Players.GetPlayer());
     m_Other->SetInput({}, 0.0f);
 
@@ -176,13 +194,14 @@ void PartnerSwitch::TakeKaine(void)
     m_Other->SetBuddy(true);
     m_Other->Unlock();
     m_bIsSwitched = true;
+    m_bGoesBack = false;
     m_WishSeconds = 0.0f;
     m_bFollows = false;
     m_Seconds = 0.0f;
 
     CPlayerParam::SetPlayed(kKaineNumbers);
     CompanionMan::GetInstance().SetKainePlayed(true);
-    CSnowCamera::GetInstance().Follow(*Players.GetPlayer(), false);
+    CSnowCamera::GetInstance().ChangeTo(*Players.GetPlayer(), false);
     capgras::Log("the hands move Kaine now, and the player goes along");
 }
 
@@ -230,7 +249,7 @@ void PartnerSwitch::TakePlayer(bool InHerPlace)
     }
 
     m_Other->ResetStatus();
-    CSnowCamera::GetInstance().Follow(Player, Player.GetPlayerNumber() == PlayerSeed::kBoy);
+    CSnowCamera::GetInstance().ChangeTo(Player, Player.GetPlayerNumber() == PlayerSeed::kBoy);
     capgras::Log("the player is played again%s", InHerPlace ? ", where Kaine was" : "");
 }
 
@@ -239,6 +258,8 @@ void PartnerSwitch::Return(void)
     if (m_bIsSwitched)
     {
         TakePlayer(true);
+        m_bGoesBack = true;
+        m_QuietSeconds = 0.0f;
     }
 }
 
@@ -392,6 +413,7 @@ void PartnerSwitch::EndMap(void) noexcept
     {
         m_Other = PlayableManager::GetInstance().Exchange(std::move(m_Other));
         m_bIsSwitched = false;
+        m_bGoesBack = true; // in the next map, if she is there, too
         CompanionMan::GetInstance().SetKainePlayed(false);
     }
 
@@ -404,6 +426,7 @@ void PartnerSwitch::EndMap(void) noexcept
 void PartnerSwitch::Finalize(void) noexcept
 {
     EndMap();
+    m_bGoesBack = false;
     m_Packs = {};
     m_Weapons.Finalize();
 }
