@@ -1126,9 +1126,9 @@ static void TestThings(void)
     Call("_SetHaveCastleKey", { 0 });
     Call("_SetHaveCastleKey", { 3 });
     Call("_SetHaveCastleKey", { 5 });
-    CHECK(Data.m_CastleKeys[3] == 0 && Data.m_CastleKeys[0] == 1 && Data.m_CastleKeys[1] == -1);
+    CHECK(Data.m_Fragments[3] == 0 && Data.m_Fragments[0] == 1 && Data.m_Fragments[1] == -1);
     Call("_ResetCastleKey", {});
-    CHECK(Data.m_CastleKeys[3] == -1 && Data.m_CastleKeys[0] == -1);
+    CHECK(Data.m_Fragments[3] == -1 && Data.m_Fragments[0] == -1);
 
     Call("_SetMoney", { 12000000 });
     CHECK(Data.m_Money == 9999999);
