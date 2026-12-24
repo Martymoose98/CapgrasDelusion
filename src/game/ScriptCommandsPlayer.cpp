@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "game/ActorPlayable.h"
+#include "game/ActorWhiteBook.h"
 #include "game/CPlayerParam.h"
 #include "game/CScriptMan.h"
 #include "game/GameProgress.h"
@@ -214,7 +215,47 @@ static void LevelUpAtFishing(ScriptCall& Call)
 static void ShakePad(ScriptCall& Call) { snow::PadShakes::GetInstance().Play(Call.GetText(0)); }
 static void StopPad(ScriptCall&) { snow::PadShakes::GetInstance().StopAll(); }
 
+/** @brief 0x1406FF390 (read). */
+static void KeepPadStill(ScriptCall& Call)
+{
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        pPlayer->SetKeepsPadStill(Call.GetInt(0) != 0);
+    }
+}
+
+/** @brief 0x1406FFE80 (read). */
+static void TurnNeckForScript(ScriptCall& Call)
+{
+    if (snow::ActorPlayable* const pPlayer = snow::PlayableManager::GetInstance().GetPlayer())
+    {
+        pPlayer->SetTurnsNeckForScript(Call.GetInt(0) > 0);
+    }
+}
+
+/** @brief How much of the player is seen, in how many seconds, and whether the book goes along. 0x1406FF3E0 (read). */
+static void FadePlayer(ScriptCall& Call)
+{
+    static constexpr float kCurve = 0.18f; // 0x140ADED30
+
+    const LerpOption Option = LerpOption::InTime(Call.GetFloat(1), kCurve);
+    snow::PlayableManager& Players = snow::PlayableManager::GetInstance();
+
+    if (snow::ActorPlayable* const pPlayer = Players.GetPlayer())
+    {
+        pPlayer->FadeByScript(Call.GetFloat(0), Option);
+    }
+
+    if (snow::ActorWhiteBook* const pBook = Call.GetFloat(2) > 0.0f ? Players.GetBook() : nullptr)
+    {
+        pBook->FadeByScript(Call.GetFloat(0), Option);
+    }
+}
+
 static constexpr ScriptCommand kPlayerCommands[] = {
+    { "_SetPlayerDisablePadShakeCommand", &KeepPadStill },
+    { "_SetPlayerNeckRotateInScriptMode", &TurnNeckForScript },
+    { "_SetPlayerDitherRate", &FadePlayer },
     { "_PadViveration", &ShakePad },
     { "_PadViverationEnd", &StopPad },
     { "_FishingLevelUp", &LevelUpAtFishing },

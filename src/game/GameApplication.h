@@ -16,6 +16,9 @@
 class GameApplication : public tp::fwk::Win32::Application
 {
 public:
+    /** @brief Whether long frames count as long as they were. _SetRealTimePassSecFlag, with 0x140069200 (read). */
+    static void SetRealTime(bool Value) noexcept { s_bIsRealTime = Value; }
+
     /** @brief Where the game is, ending in a slash. Ours: retail has only its working folder, which is the default. */
     void SetGameFolder(std::string Folder) { m_GameFolder = std::move(Folder); }
 
@@ -56,6 +59,7 @@ protected:
     /** @brief Reads the devices, once a frame. Retail does it in 0x140406210; programs may give an input of their own instead. */
     virtual void UpdateInput(float DeltaSeconds);
     void ShakePad(float DeltaSeconds);
+    static bool s_bIsRealTime; // 0x1415AFD42
 
     /** @brief The last frame's lists are replayed and its picture is not shown yet. Ours, for the programs built on this class. */
     virtual void OnFrameRendered(void) {}

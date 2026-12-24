@@ -32,6 +32,9 @@ public:
     /** @brief It stays where it is. 0x140341CA0 (read). */
     void Stop(void) noexcept { m_bIsPlaying = false; }
 
+    /** @brief _SetEmtPathCameraPlaySpeed: 0x1406F8D40 (read). A new scene sets it back to 1. */
+    void SetSpeed(float Speed) noexcept { m_Speed = Speed; }
+
     /** @brief A time on the path, in seconds. At the end nothing moves it any more. 0x140341810 (read). */
     void MoveTo(float Seconds) noexcept;
 

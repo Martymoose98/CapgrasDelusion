@@ -373,6 +373,42 @@ static bool StartStaffRoll(ScriptCall& Call)
     return Menus.IsOpen(UIManager::Menu::Credits);
 }
 
+/**
+ * @brief Whether one of them wears something else than usual: 1 to 4 for the two of the player, Kaine and Emil, 0 for any of them.
+ * 0x1406ECD50 with 0x1403B0B30 (read).
+ */
+static void HasOtherClothes(ScriptCall& Call)
+{
+    const SystemSaveData& System = ChangeSystemData();
+    const uint32_t All[] = { System.m_Clothes[0], System.m_Clothes[1], System.m_Clothes[2], System.m_EmilsClothes };
+    const int32_t Who = Call.GetInt(0);
+    const auto IsOther = [](uint32_t Worn) { return Worn != Clothes_Usual; };
+
+    if (Who == 0)
+    {
+        Call.Answer(std::ranges::any_of(All, IsOther) ? 1 : 0);
+    }
+    else if (Who > 0 && Who <= static_cast<int32_t>(std::size(All)))
+    {
+        Call.Answer(IsOther(All[Who - 1]) ? 1 : 0);
+    }
+}
+
+/** @brief The next loading screen begins with nothing but its colour. 0x1406FE980 (read). */
+static void SetLoadingBlank(ScriptCall&)
+{
+    static constexpr float kSeconds = 5.0f; // 0x140AC24D0
+
+    LoadingScreen::GetInstance().SetFirstBlank(kSeconds);
+}
+
+/**
+ * @brief 0x14070BCE0 and 0x1406F3FD0 (read).
+ *
+ * DELIBERATE DEVIATION: achievements belong to the shop where the game was bought, and this program does not talk to it.
+ */
+static void IgnoreAchievement(ScriptCall&) {}
+
 static constexpr ScriptCommand kSavingCommands[] = {
     { "_RequestSeriousDiaryLoading", &RequestSeriousDiary },
     { "_RequestDigitalizeLoading", &RequestDigitalLoading },
@@ -382,6 +418,11 @@ static constexpr ScriptCommand kSavingCommands[] = {
     { "_SetAccessFlagPoint", &SetAccessFlagPoint },
     { "_StartWarpPointSelectWindow", &StartWarpPointSelectWindow },
     { "_SetClearScenario", &SetEndingSeen },
+    { "_SetReadLastSoundNovelFlag", &SetAccomplished<&SystemSaveData::m_HasReadLastPages> },
+    { "_IsChangingCostume", &HasOtherClothes },
+    { "_SetNowLoadingInitialBlank", &SetLoadingBlank },
+    { "_UnlockAchievement", &IgnoreAchievement },
+    { "_SetAchievementProgressParam", &IgnoreAchievement },
     { "_SetAccomplishedEndingD", &SetAccomplished<&SystemSaveData::m_HasAccomplishedD> },
     { "_SetAccomplishedEndingE", &SetAccomplished<&SystemSaveData::m_HasAccomplishedE> },
     { "_StartGameSave", &StartGameSave },

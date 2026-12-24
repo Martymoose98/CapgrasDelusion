@@ -321,6 +321,16 @@ public:
     /** @brief At once, behind a new beginning. 0x140655220 (read). */
     void BeginTowards(const tp::K_MATH::CVector& Place, float MoreYaw, float MorePitch);
 
+    /** @brief So far from the player while they go through a door that asks for it: the last layer of the distance. 0x140655950 (read). */
+    void StartDoorDistance(float Metres, float Rate) noexcept;
+    void EndDoorDistance(void) noexcept;
+
+    /** @brief How much walls count for it goes from this share to all in so many seconds. _SetFreeCameraCollisionRate, 0x1406FA8B0 (read). */
+    void StartWallShare(float From, float Seconds) noexcept;
+
+    /** @brief Whether the stage may change the view and the distance as they are. 0x140653200 (read), and inlined at many places. */
+    bool IsWithinLimits(void) const noexcept;
+
     /** @brief So much farther from the player: layer 9 of the distance. _SetFreeCameraDistanceOffset, 0x1406FAF20 (read). */
     void SetScriptDistance(float More, const LerpOption& Option) noexcept;
     void EndScriptDistance(const LerpOption& Option) noexcept;
@@ -529,9 +539,6 @@ private:
     /** @brief 0x140649300 (read). */
     void UseStage(size_t Index, bool AtOnce);
 
-    /** @brief Whether the stage may change the view and the distance as they are. Inlined at many places. */
-    bool IsWithinLimits(void) const noexcept;
-
     void EndByHand(void) noexcept;                                               // in 0x14064B110 and what it calls (read)
     void PullWhileTurning(void) noexcept;                                        // 0x14064EA90 (read)
     void LookUp(float Seconds) noexcept;                                         // 0x1406504F0 (read)
@@ -583,6 +590,8 @@ private:
     Vector m_Wanted;      // +0x3B0, what it should look at
     float m_Yaw = 0.0f;   // +0x9E90, radians
     float m_Pitch = 0.0f; // +0x9F30
+
+    lerp_parameter<float> m_WallShare = { 1.0f, 0.1f, 1e-3f, 1e-4f }; // 0x1451280C0
 
     std::array<bool, snow::kActionLayers> m_bEndsByHand = {}; // the bits of +0xAB28
 

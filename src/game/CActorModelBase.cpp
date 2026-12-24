@@ -446,7 +446,18 @@ void CActorModelBase::LastUpdate(float Seconds)
 {
     CActor::LastUpdate(Seconds);
     FadeNearCamera(Seconds);
+    m_ScriptDither.Update(Seconds);
+    AddDither(m_ScriptDither.Get());
     m_Dither = std::exchange(m_NextDither, 1.0f);
+}
+
+void CActorModelBase::AppearByScript(void) noexcept
+{
+    static constexpr float kSeconds = 0.4f;
+    static constexpr float kEven = 0.0f; // that it goes evenly is inferred: retail counts the time down
+
+    m_ScriptDither.Set(0.0f);
+    m_ScriptDither.Start(0.0f, 1.0f, LerpOption::InTime(kSeconds, kEven));
 }
 
 /** @brief In 0x140156C60 (read). Nothing takes who acts in a scene through their last update, so they are there as a whole (ours). */

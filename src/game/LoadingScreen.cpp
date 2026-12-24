@@ -566,8 +566,24 @@ void LoadingScreen::OnUpdate(const tp::fwk::FrameInfo& Frame)
             m_Phase = Phase::Shown;
             m_FirstFrame = m_DrawnFrames;
             m_ShownSeconds = 0.0f;
+            m_BlankSeconds = std::exchange(m_NextBlank, 0.0f);
             Choose();
         }
+    }
+
+    if (m_Phase == Phase::Shown && m_BlankSeconds > 0.0f)
+    {
+        m_BlankSeconds -= Frame.m_DeltaSeconds;
+        m_ShownSeconds += Frame.m_DeltaSeconds;
+
+        if (m_bIsHideAsked)
+        {
+            m_bIsHideAsked = false;
+            m_BlankSeconds = 0.0f;
+            End(); // there was no picture yet that would have to go
+        }
+
+        return;
     }
 
     // It fades in to the end before it goes: the bar has to be full first, and gets its value only then. Whoever waits asks in every frame.
@@ -630,10 +646,11 @@ void LoadingScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
         List = Graphics.GetDevice().CreateCommandList(kListMemorySize);
     }
 
+    const bool HasPicture = m_Root != nullptr && m_BlankSeconds <= 0.0f;
     List->Reset();
     tp::gx::GxCentral::GetInstance().RecordInitCommands(*List);
 
-    if (m_Root)
+    if (HasPicture)
     {
         m_Renderer.BeginFrame(Frame.m_Index);
         m_Renderer.Add(*m_Root);
@@ -649,7 +666,7 @@ void LoadingScreen::OnDrawUpdate(const tp::fwk::FrameInfo& Frame)
 
     List->ClearTarget(Graphics.GetLinearBackBufferTargets(), Colour);
 
-    if (m_Root)
+    if (HasPicture)
     {
         List->BeginRenderPass(Graphics.GetLinearBackBufferTargets());
         List->SetViewports({ &Viewport, 1 });

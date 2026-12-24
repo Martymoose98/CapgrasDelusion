@@ -8,6 +8,7 @@
 
 #include "capgras/Log.h"
 #include "game/ActorPlayable.h"
+#include "game/CActorDoor.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CActorPartner.h"
 #include "game/CFixPositionCamera.h"
@@ -674,9 +675,30 @@ static void SetLimited(ScriptCall& Call)
     }
 }
 
+/** @brief 0x1406F8D40 (read). */
+static void SetPathSpeed(ScriptCall& Call) { CPathCamera::GetInstance().SetSpeed(Call.GetFloat(0)); }
+
+/** @brief How much walls count at first, and in how many seconds they count wholly. 0x1406FA8B0 (read). */
+static void StartWallShare(ScriptCall& Call) { CSnowCamera::GetInstance().StartWallShare(Call.GetFloat(0), Call.GetFloat(1)); }
+
+/** @brief 0x1406F1BA0 (read). */
+static void ReserveDoorCamera(ScriptCall&) { CActorDoor::ReserveCamera(); }
+
+/**
+ * @brief _SetBattleCamera (0x1406F6CF0, read) is for CLookAtEnemyCamera, the older game's, which only comes when a script wants the camera to
+ * look at something and has not said at what (0x1406E4D47, read); it is not built. What _SetEnableEnemyCameraEffect sets (0x1406F8FD0, read)
+ * is read by nothing that a search found.
+ */
+static void DoNothing(ScriptCall&) {}
+
 std::span<const ScriptCommand> GetCameraCommands(void) noexcept
 {
     static constexpr ScriptCommand kCommands[] = {
+        { "_SetEmtPathCameraPlaySpeed", &SetPathSpeed },
+        { "_SetFreeCameraCollisionRate", &StartWallShare },
+        { "_ReserveDoorCamera", &ReserveDoorCamera },
+        { "_SetBattleCamera", &DoNothing },
+        { "_SetEnableEnemyCameraEffect", &DoNothing },
         { "_BeginIntroductionCamera", &BeginIntroduction },
         { "_ChangeCamera", &ChangeCamera },
         { "_ChangeCameraStatus", &ChangeStatus },

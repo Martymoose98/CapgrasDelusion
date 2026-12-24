@@ -1,11 +1,16 @@
 #include "game/CActorDoor.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 
 #include "capgras/Log.h"
 #include "game/ActionTargets.h"
+#include "game/ActorPlayable.h"
+#include "game/CCamera.h"
+#include "game/CSnowCamera.h"
 #include "game/PlayableManager.h"
 #include "game/ScriptActors.h"
 #include "game/ScriptCallbacks.h"
@@ -13,6 +18,8 @@
 using tp::K_MATH::CVector;
 
 static constexpr int kForwardColumn = 2;
+
+bool CActorDoor::s_bIsCameraReserved = false;
 
 /** @brief The motions of a door, in the order of the list that the program has for the class (its models' +0x48 in 0x141101BC0). */
 static constexpr const char* kMotions[] = {
@@ -155,6 +162,7 @@ void CActorDoor::StartOpening(bool ByHand)
 
     m_bIsOpen = true;
     m_bIsOpenByHand = ByHand;
+    m_bIsJustOpened = ByHand;
 
     const bool IsPushed = ByHand && m_bHasTwoLeaves && m_Side == 1;
     PlayNumber(m_Way == Way::Near ? NearMotion_Opening : GetHandMotion(HandMotion_Opening) + m_Side * HandMotion_Side, false,
@@ -331,7 +339,116 @@ bool CActorDoor::IsKeptShut(void) const noexcept
     return false;
 }
 
-bool CActorDoor::ExecuteThird(float /*Seconds*/)
+void CActorDoor::EndCamera(void) noexcept
+{
+    m_CameraStep = CameraStep::None;
+    CSnowCamera::GetInstance().EndDoorDistance();
+}
+
+void CActorDoor::UpdateCamera(const snow::ActorPlayable& Player, float Seconds)
+{
+    /** @brief From which frame of the player's motion on, and how near; the boy is smaller, and the walls are in the way of two leaves. */
+    struct Shot
+    {
+        const char* m_pMotion;
+        float m_Frame;
+        bool m_bIsWithoutWalls;
+        float m_DistanceOfBoy;
+        float m_Distance;
+        float m_Rate;
+    };
+
+    static constexpr Shot kShots[] = {
+        { "NIER013_doorPull", 60.0f, false, 1.1f, 0.9f, 0.04f },
+        { "NIER013_doorPush", 50.0f, false, 1.1f, 0.9f, 0.04f },
+        { "NIER013_doorPull_l", 20.0f, true, 0.68f, 0.65f, 0.08f },
+        { "NIER013_doorPull_r", 20.0f, true, 0.68f, 0.65f, 0.08f },
+    };
+
+    static constexpr float kWaitSeconds = 0.5f; // 0x140D4F070
+    static constexpr float kFarthest = 4.0f;    // metres from the door, on the ground
+
+    CSnowCamera& Camera = CSnowCamera::GetInstance();
+
+    if (m_bHasNoWalls && !m_bIsOpen && m_CameraStep == CameraStep::None)
+    {
+        m_bHasNoWalls = false;
+        SetCollisionEnabled(true);
+    }
+
+    if (s_bIsCameraReserved && m_bIsJustOpened)
+    {
+        if (Camera.IsWithinLimits())
+        {
+            m_CameraStep = CameraStep::Waits;
+            m_CameraSeconds = 0.0f;
+        }
+
+        s_bIsCameraReserved = false;
+        m_bIsJustOpened = false;
+    }
+
+    m_CameraSeconds += Seconds;
+
+    switch (m_CameraStep)
+    {
+    case CameraStep::None:
+        break;
+
+    case CameraStep::Waits:
+    {
+        if (m_CameraSeconds < kWaitSeconds)
+        {
+            break;
+        }
+
+        const tp::mot::MotionChannel* const pChannel = Player.GetMotion().GetChannel(0);
+        const tp::mot::MotionPlayer* const pPlaying = pChannel != nullptr ? pChannel->GetCurrent() : nullptr;
+        const auto IsPlaying = [&Player, pPlaying](const Shot& One)
+        { return pPlaying != nullptr && pPlaying->GetMotion() == Player.GetMotion().Find(One.m_pMotion); };
+        const Shot* const pShot = std::ranges::find_if(kShots, IsPlaying);
+
+        if (pShot == std::end(kShots))
+        {
+            m_CameraStep = CameraStep::None;
+        }
+        else if (pPlaying->GetFrame() >= pShot->m_Frame)
+        {
+            Camera.StartDoorDistance(IsBoyPlayed() ? pShot->m_DistanceOfBoy : pShot->m_Distance, pShot->m_Rate);
+            m_CameraAhead = Player.GetMatrix().GetColumn(kForwardColumn);
+            m_CameraStep = CameraStep::Turns;
+
+            if (pShot->m_bIsWithoutWalls)
+            {
+                SetCollisionEnabled(false);
+                m_bHasNoWalls = true;
+            }
+        }
+
+        break;
+    }
+
+    case CameraStep::Turns: // retail waits for two of the camera's flags here, which were not followed (+0x9660 and +0x97B8)
+        m_CameraStep = CameraStep::IsNear;
+        break;
+
+    case CameraStep::IsNear:
+    {
+        const CVector Way = Player.GetPosition() - GetPosition();
+        const CVector View = CameraManager::GetInstance().GetMatrix().GetColumn(kForwardColumn);
+        const bool LooksBack = View.m_X * m_CameraAhead.m_X + View.m_Z * m_CameraAhead.m_Z < 0.0f;
+
+        if (LooksBack || std::hypot(Way.m_X, Way.m_Z) > kFarthest)
+        {
+            EndCamera();
+        }
+
+        break;
+    }
+    }
+}
+
+bool CActorDoor::ExecuteThird(float Seconds)
 {
     static constexpr float kInside = 0.5f; // 0x140D4F070
 
@@ -348,6 +465,8 @@ bool CActorDoor::ExecuteThird(float /*Seconds*/)
         m_FramesToTell = kNothingToTell;
         OfferUse();
     }
+
+    UpdateCamera(*pPlayer, Seconds);
 
     if (m_bIsLocked || m_bIsKeptShut)
     {
@@ -392,6 +511,11 @@ bool CActorDoor::ExecuteThird(float /*Seconds*/)
 
 void CActorDoor::OnRemove(void)
 {
+    if (m_CameraStep != CameraStep::None)
+    {
+        EndCamera();
+    }
+
     ActionTargets::GetInstance().RemoveOf(GetHandle());
     CActorModelBase::OnRemove();
 }

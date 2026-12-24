@@ -48,6 +48,9 @@ public:
     /** @brief The next one is as if it were the very first, or not. +0x20, which each of them sets back. */
     void SetAsFirst(bool Value) noexcept { m_bHasStarted = !Value; }
 
+    /** @brief So long the next one shows nothing but its colour. +0x80; that it can end meanwhile is inferred. */
+    void SetFirstBlank(float Seconds) noexcept { m_NextBlank = Seconds; }
+
     /** @brief The colour behind the next one; nothing for that of the fade before it. +0x1C. */
     void SetWhite(const std::optional<bool>& Value) noexcept { m_IsWhite = Value; }
 
@@ -178,4 +181,6 @@ private:
     uint64_t m_DrawnFrames = 0;
     uint64_t m_FirstFrame = 0; // of those drawn, since it was shown
     float m_ShownSeconds = 0.0f;
+    float m_NextBlank = 0.0f;    // +0x80
+    float m_BlankSeconds = 0.0f; // +0x7C
 };

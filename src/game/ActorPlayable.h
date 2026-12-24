@@ -116,6 +116,13 @@ public:
     void SetActionMode(ActionMode Mode) noexcept { m_ActionMode = Mode; }
     ActionMode GetActionMode(void) const noexcept { return m_ActionMode; }
 
+    /** @brief _SetPlayerNeckRotateInScriptMode: +0x6D720 (read). */
+    void SetTurnsNeckForScript(bool Value) noexcept { m_bTurnsNeckForScript = Value; }
+
+    /** @brief _SetPlayerDisablePadShakeCommand: the actions do not shake the pad. +0x6B74A (read). */
+    void SetKeepsPadStill(bool Value) noexcept { m_bKeepsPadStill = Value; }
+    bool KeepsPadStill(void) const noexcept { return m_bKeepsPadStill; }
+
     /** @brief Whether the hands are at a block. The first part of 0x1406BB7A0 (read). */
     bool HoldsBox(void) const noexcept;
 
@@ -548,6 +555,8 @@ private:
     float m_RefusedSeconds = 0.0f;               // +0x6B714; retail has one for each button
     PlayerInput m_Input;                         // +0x15CE8 and on
     ButtonStates m_Buttons;                      // +0x15CD8
+    bool m_bTurnsNeckForScript = false;
+    bool m_bKeepsPadStill = false;
     ButtonStates m_KeptButtons;                  // +0x15E48
     bool m_bKeepsWishes = false;                 // +0x15FB8
     bool m_bIsLimited = false;                   // +0x6B774

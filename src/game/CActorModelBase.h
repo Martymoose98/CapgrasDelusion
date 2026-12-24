@@ -102,6 +102,12 @@ public:
 
     /** @brief 232: it is fainter in this frame, by a pattern that leaves out some of its pixels. 0x140156EE0 (read). */
     void AddDither(float Share) noexcept { m_NextDither *= Share; }
+
+    /** @brief A script lets it fade, or come back: it goes to this share in the time of the option, and stays there. */
+    void FadeByScript(float Share, const LerpOption& Option) noexcept { m_ScriptDither.Start(m_ScriptDither.Get(), Share, Option); }
+
+    /** @brief Out of nothing. Slot 3 of the companions: 0x140171240 (read). */
+    void AppearByScript(void) noexcept;
     float GetDither(void) const noexcept { return m_Dither; }
 
     /** @brief 241: whether its edges can light up. 0x1400EA7F0 (read) says no; everybody with a life, weapons and the book can (measured). */
@@ -242,6 +248,7 @@ private:
     bool m_bIsModelShown = true;                                 // +0x13E6
     bool m_bHasLookedForShapes = false;                          //
     lerp_parameter<float> m_NearShare;                           // +0x142A0
+    lerp_parameter<float> m_ScriptDither = { 1.0f, 0.1f, 0.001f, 0.001f }; // +0x6BB50 of the player
     float m_NextDither = 1.0f;                                   // the product of the numbers at +0x14FC, up to 32
     float m_Dither = 1.0f;                                       // +0x1580
     snow::ModelRimFlashes m_RimFlashes;                          // +0x13D48

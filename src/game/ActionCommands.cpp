@@ -722,7 +722,9 @@ static void ShakePad(ActionCommandExecutorBase& Executor, const ActionCommand& C
 {
     const auto& Shake = Command.As<command::ShakePad>();
 
-    if ((GetActor(Executor).GetKind() & CActor::Kind_Player) == 0)
+    const auto* const pPlayer = dynamic_cast<const ActorPlayable*>(&GetActor(Executor));
+
+    if (pPlayer == nullptr || pPlayer->KeepsPadStill())
     {
         return;
     }

@@ -6,6 +6,7 @@
 
 #include "game/CActorBodyBase.h"
 #include "game/HeadLook.h"
+#include "game/OwnEffects.h"
 #include "game/ScriptAction.h"
 #include "game/WayTrail.h"
 #include "libtp/mot/Damping.h"
@@ -24,6 +25,12 @@ class ActorPlayable;
 class CActorPartner : public CActorBodyBase
 {
 public:
+    /** @brief Effects that a script has them carry along. */
+    OwnEffects& GetOwnEffects(void) noexcept { return m_OwnEffects; }
+
+    /** @brief 157, as everybody. */
+    void LastUpdate(float Seconds) override;
+
     /** @brief +0x15108. Retail's numbers; the functions are at 0x142D2D740. The names are ours. */
     enum class State : int32_t
     {
@@ -148,6 +155,8 @@ protected:
     void OnDeadlyGround(const CollisionHit& /*Ground*/) override { AppearNearPlayer(); }
 
 private:
+    OwnEffects m_OwnEffects; // +0x288
+
     static constexpr float kRadius = 0.5f;         // +0x15B20
     static constexpr float kFollowDistance = 5.0f; // +0x15B00
     static constexpr int32_t kChannels = 3;

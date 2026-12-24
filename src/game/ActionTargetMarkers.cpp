@@ -59,12 +59,11 @@ int32_t ActionTargetMarkers::GetActionText(int32_t Symbol) noexcept
     return Symbol >= 0 && Symbol < Symbol_Count ? kTexts[Symbol] : 0;
 }
 
-float ActionTargetMarkers::GetSize(float CameraDistance) noexcept
+float ActionTargetMarkers::GetSize(float CameraDistance, float Limit) noexcept
 {
     static constexpr float kUsualUpTo = 10.0f; // 0x140AC06B0
-    static constexpr float kLargest = 2.5f;    // 0x140AD78B4
 
-    return std::clamp(CameraDistance / kUsualUpTo, 1.0f, kLargest);
+    return std::min(std::max(CameraDistance / kUsualUpTo, 1.0f), Limit);
 }
 
 /** @brief The rows from 0x140B81690 on, and for people and the like those from 0x140B81B50 on, by what they have to say. */
@@ -198,7 +197,7 @@ void ActionTargetMarkers::Show(Marker& Which, const ActionTarget& Target, const 
 
     CVector Point = FindPlace(Target, Player);
     const CVector ToCamera = Camera.GetColumn(tp::K_MATH::kTranslationColumn) - Point;
-    const float Size = GetSize(tp::K_MATH::GetLength(ToCamera));
+    const float Size = GetSize(tp::K_MATH::GetLength(ToCamera), m_bHasScriptLimit ? m_ScriptLimit : kUsualLimit);
     CMatrix Place;
 
     // Over people it is a picture that faces the camera.
@@ -340,4 +339,5 @@ void ActionTargetMarkers::Clear(void) noexcept
 
     m_Markers.clear();
     m_Colours = Colours::Usual;
+    m_bHasScriptLimit = false;
 }

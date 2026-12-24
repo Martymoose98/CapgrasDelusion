@@ -7,6 +7,7 @@
 #include "capgras/Log.h"
 #include "game/CActorHumanNpc.h"
 #include "game/CCaptionText.h"
+#include "game/CScriptMan.h"
 #include "game/CTalkWindow.h"
 #include "game/GameProgress.h"
 #include "game/MapInfoWindow.h"
@@ -335,6 +336,29 @@ static bool StartCaption(ScriptCall& Call)
     return ScriptCaptions::GetInstance().IsPlaying();
 }
 
+/** @brief (caption, seconds): the same, but not longer than that. 0x1407076D0 (read). */
+static bool StartCaptionWithEnd(ScriptCall& Call)
+{
+    static constexpr int32_t kStep = 0x326C;
+
+    if (Call.m_State.m_Step == ScriptState::kStart)
+    {
+        SetCaption(Call);
+        Call.m_Kept[0].Set(Call.GetFloat(1));
+        Call.m_State.m_Step = kStep;
+    }
+
+    const float Left = Call.m_Kept[0].GetFloat();
+    Call.m_Kept[0].Set(Left - CScriptMan::GetInstance().GetDeltaSeconds());
+
+    if (ScriptCaptions::GetInstance().IsPlaying() && Left <= 0.0f)
+    {
+        ScriptCaptions::GetInstance().CloseAll();
+    }
+
+    return ScriptCaptions::GetInstance().IsPlaying();
+}
+
 /** @brief 0x1406E5D10 and 0x1400B9B20 (read at its callers). */
 static void CloseCaptionWindow(ScriptCall& Call)
 {
@@ -448,6 +472,7 @@ static constexpr auto kCommands = std::to_array<ScriptCommand>({
     { "_SetTutorial", &SetTutorial },
     { "_Start2DInfo", &Start2DInfo },
     { "_StartCaption", &StartCaption },
+    { "_StartCaptionWithEndTime", &StartCaptionWithEnd },
     { "_StartInfoItem", &StartInfoItem },
     { "_StartInfoMoney", &StartInfoMoney },
     { "_StartInfoQuest", &StartInfoQuest },

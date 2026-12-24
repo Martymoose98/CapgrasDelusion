@@ -2624,6 +2624,8 @@ static void TestActionTargetMarkers(void)
     CHECK(Markers::GetSize(0.0f) == 1.0f && Markers::GetSize(3.0f) == 1.0f && Markers::GetSize(10.0f) == 1.0f);
     CHECK(std::fabs(Markers::GetSize(15.0f) - 1.5f) < kNear && Markers::GetSize(25.0f) == 2.5f && Markers::GetSize(400.0f) == 2.5f);
 
+    CHECK(Markers::GetSize(400.0f, 1.25f) == 1.25f && Markers::GetSize(1.0f, 1.25f) == 1.0f); // a script's own limit
+
     CHECK(Markers::GetActionText(0) == 11000000 && Markers::GetActionText(1) == 11000100 && Markers::GetActionText(12) == 11001200);
     CHECK(Markers::GetActionText(11) == 0 && Markers::GetActionText(15) == 0);
     CHECK(Markers::GetActionText(-1) == 0 && Markers::GetActionText(19) == 0);

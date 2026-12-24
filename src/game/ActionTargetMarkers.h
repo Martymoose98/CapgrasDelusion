@@ -30,6 +30,10 @@ public:
 
     void SetColours(Colours Which) noexcept { m_Colours = Which; }
 
+    /** @brief Another limit for how large they get, and whether it counts. _SetActionMarkerMaxScale and _SetEnableScriptActionMarkerScale */
+    void SetScriptLimit(float Value) noexcept { m_ScriptLimit = Value; }
+    void UseScriptLimit(bool Value) noexcept { m_bHasScriptLimit = Value; }
+
     /** @brief One frame, after the places have moved. @param IsHeld a menu or a talk is there: then nothing is marked */
     void Update(float Seconds, bool IsHeld);
 
@@ -37,7 +41,8 @@ public:
     void Clear(void) noexcept;
 
     /** @brief So large that it can be seen from far away as well. 0x140360A40 (read). */
-    static float GetSize(float CameraDistance) noexcept;
+    static float GetSize(float CameraDistance, float Limit = kUsualLimit) noexcept;
+    static constexpr float kUsualLimit = 2.5f; // 0x140AD78B4
 
     /** @brief What the button does there, by a text of the common file; 0 for nothing. The table at 0x140B822D0. */
     static int32_t GetActionText(int32_t Symbol) noexcept;
@@ -73,4 +78,6 @@ private:
 
     std::vector<Marker> m_Markers;
     Colours m_Colours = Colours::Usual;
+    float m_ScriptLimit = kUsualLimit; // 0x1411A41A8
+    bool m_bHasScriptLimit = false;    // 0x1411A41AC
 };

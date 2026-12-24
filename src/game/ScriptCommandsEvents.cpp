@@ -4,8 +4,10 @@
 #include <string>
 
 #include "capgras/Log.h"
+#include "game/CCaptionText.h"
 #include "game/CEventMan.h"
 #include "game/CMovieMan.h"
+#include "game/LoadingScreen.h"
 #include "game/PlayableManager.h"
 #include "game/ScreenFade.h"
 #include "game/ScriptCallbacks.h"
@@ -27,6 +29,20 @@ static void LoadEventScene(ScriptCall& Call)
 static bool WaitLoadEvent(ScriptCall&)
 {
     return CEventMan::GetInstance().IsLoading();
+}
+
+/** @brief The same, with the loading screen for as long as it takes if the script wants it. 0x14070C170 (read). */
+static bool WaitLoadEventWithScreen(ScriptCall& Call)
+{
+    LoadingScreen& Screen = LoadingScreen::GetInstance();
+    const bool IsLoading = CEventMan::GetInstance().IsLoading();
+
+    if (Call.GetInt(0) != 0 && IsLoading != Screen.IsVisible())
+    {
+        IsLoading ? Screen.Show() : Screen.Hide();
+    }
+
+    return IsLoading;
 }
 
 /** @brief 0x1406F9310 (read). A scene without a sound of its own has the number -1 for a name. */
@@ -235,7 +251,34 @@ static void PlayMa(ScriptCall& Call)
     ScriptSounds::GetInstance().PlayScene(Name.c_str(), Slot, Call.GetFloat(2), Call.GetFloat(3));
 }
 
+/** @brief Pages of a story over the picture: they can be skipped like a scene, and the board has no belts. 0x140701C60 (read). */
+static void SetNovelMode(ScriptCall& Call)
+{
+    ScriptCaptions& Captions = ScriptCaptions::GetInstance();
+    EventCaptionBoardWidget& Board = Captions.GetBoard();
+
+    if (Call.GetInt(0) != 0)
+    {
+        SkipMan::GetInstance().Begin();
+        Board.SetBeltsShown(false);
+        Board.Open(false);
+
+        return;
+    }
+
+    SkipMan::GetInstance().Reset();
+    Board.Close(false);
+    Captions.ClosePicture();
+    Board.SetBeltsShown(true);
+}
+
+/** @brief The note about skipping in black, for a white picture. 0x140701CE0 (read). */
+static void SetSkipTextBlack(ScriptCall& Call) { ScriptCaptions::GetInstance().GetBoard().SetSkipTextBlack(Call.GetInt(0) != 0); }
+
 static constexpr ScriptCommand kEventCommands[] = {
+    { "_WaitLoadEvent2", &WaitLoadEventWithScreen },
+    { "_SetSkipManSoundNovelMode", &SetNovelMode },
+    { "_SetSkipTextColorBlack", &SetSkipTextBlack },
     { "_ClearMa", &DoNothing },
     { "_EndPollingEventSkip", &EndPollingSkip },
     { "_FadeInEvent", &FadeEvent<&ScreenFade::ShowPicture> },

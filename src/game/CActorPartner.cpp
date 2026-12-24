@@ -1376,6 +1376,12 @@ void CActorPartner::WatchPlayer(float Seconds)
 }
 
 /** @brief 156: 0x14016EC20 with 0x140183E40 (read), and 358. */
+void CActorPartner::LastUpdate(float Seconds)
+{
+    CActorBodyBase::LastUpdate(Seconds);
+    m_OwnEffects.Update(*this);
+}
+
 bool CActorPartner::ExecuteThird(float Seconds)
 {
     m_FrameSeconds = Seconds;

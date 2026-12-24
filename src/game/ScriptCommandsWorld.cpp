@@ -10,8 +10,11 @@
 #include "capgras/Log.h"
 #include "game/BattleStatus.h"
 #include "game/BgManager.h"
+#include "game/CActorPartner.h"
+#include "game/CActorVehicle.h"
 #include "game/CAudioMan.h"
 #include "game/CLightMan.h"
+#include "game/CollisionWorld.h"
 #include "game/CScriptMan.h"
 #include "game/EnvironmentAreas.h"
 #include "game/GameProgress.h"
@@ -23,6 +26,7 @@
 #include "game/PlayableManager.h"
 #include "game/ScreenEffects.h"
 #include "game/ScreenFade.h"
+#include "game/ScriptActors.h"
 #include "game/ScriptEffects.h"
 #include "game/ScriptShapes.h"
 #include "game/ScriptWallLights.h"
@@ -521,7 +525,64 @@ static void ReverseShineArea(ScriptCall&) { ShineAreas::GetInstance().Reverse();
 /** @brief A mesh of the level by its name. 0x1407023C0 (read). */
 static void SetMeshShown(ScriptCall& Call) { BgManager::GetInstance().SetMeshShown(Call.GetText(0), Call.GetInt(1) != 0); }
 
+/**
+ * @brief Like _CreateUniqueEffectToWorld, but on the ground that is nearest above or below the place. (effect, number, place, degrees, size).
+ * 0x1406E82D0 (read); that the last is a size and that 0 is none are inferred.
+ */
+static void CreateEffectOnGround(ScriptCall& Call)
+{
+    static constexpr size_t kPlace = 2;
+    static constexpr size_t kAngle = 5;
+    static constexpr float kStep = 1.0f;      // metres, in both directions
+    static constexpr float kFarthest = 100.0f; // 0x140D4F0B8
+
+    CVector Place = { Call.GetFloat(kPlace), Call.GetFloat(kPlace + 1), Call.GetFloat(kPlace + 2) };
+    CollisionWorld& World = CollisionWorld::GetInstance();
+    const uint32_t Ground = ToMask(CollisionGroup::Floor);
+
+    for (float Way = 0.0f; Way < kFarthest; Way += kStep)
+    {
+        const auto Find = [&](float From, float To)
+        { return World.CheckLine({ Place.m_X, Place.m_Y + From, Place.m_Z }, { Place.m_X, Place.m_Y + To, Place.m_Z }, Ground); };
+
+        const CollisionHit Below = Find(kStep - Way, -Way);
+        const CollisionHit Above = Below.m_bHit ? Below : Find(Way + kStep, Way);
+
+        if (Above.m_bHit)
+        {
+            Place = Above.m_Point;
+            break;
+        }
+    }
+
+    CMatrix Where = tp::K_MATH::MakeRotationY(Call.GetFloat(kAngle) * kRadiansPerDegree);
+    Where.SetColumn(tp::K_MATH::kTranslationColumn, Place);
+    StartEffect<true>(Call, Where);
+}
+
+/** @brief (effect, person, place on them): it goes along with them. 0x1406E74F0 (read). */
+static void CreateEffectOnPerson(ScriptCall& Call)
+{
+    CActor* const pActor = ScriptActors::GetInstance().FindUnique(Call.GetInt(1));
+    const auto Effect = static_cast<uint32_t>(Call.GetInt(0));
+
+    if (auto* const pPartner = dynamic_cast<CActorPartner*>(pActor))
+    {
+        pPartner->GetOwnEffects().Add(*pPartner, Effect, Call.GetInt(2));
+    }
+    else if (auto* const pPerson = dynamic_cast<CActorVehicle*>(pActor))
+    {
+        pPerson->GetOwnEffects().Add(*pPerson, Effect, Call.GetInt(2));
+    }
+    else if (pActor != nullptr)
+    {
+        capgras::NotBuilt(0x1406E74F0, "an effect that goes along with the player");
+    }
+}
+
 static constexpr ScriptCommand kWorldCommands[] = {
+    { "_CreateUniqueEffectToWorldAG", &CreateEffectOnGround },
+    { "_CreateEffectToUniqueActor", &CreateEffectOnPerson },
     { "_SetShineArea", &SetShineArea },
     { "_RemoveShineArea", &RemoveShineArea },
     { "_ReverseShineArea", &ReverseShineArea },

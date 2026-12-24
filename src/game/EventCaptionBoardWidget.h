@@ -37,6 +37,9 @@ public:
     /** @brief The note at the top that says how to skip a scene. "show", "show02" for a moment, "show03" to stay. */
     void PlaySkipNote(const char* Marker);
 
+    /** @brief That note in black letters, or in white ones. 0x140451CD0 and 0x140451D50 (read at their callers). */
+    void SetSkipTextBlack(bool IsBlack) noexcept;
+
     /** @brief 0x1404519D0 (read). */
     void HideSkipNote(void) { PlaySkipNote("none"); }
 

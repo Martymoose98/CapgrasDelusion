@@ -10,6 +10,7 @@
 #include "game/ActorPlayable.h"
 #include "game/CGameTask.h"
 #include "game/CScriptMan.h"
+#include "game/GameApplication.h"
 #include "game/GameProgress.h"
 #include "game/GameRandom.h"
 #include "game/MenuInput.h"
@@ -447,7 +448,17 @@ static void SetActionMarkerColours(ScriptCall& Call)
     ActionTargetMarkers::GetInstance().SetColours(Which == Colours::Lighter || Which == Colours::Darker ? Which : Colours::Usual);
 }
 
+/** @brief 0x1406F4080 and 0x1406F9030 (read). */
+static void SetActionMarkerLimit(ScriptCall& Call) { ActionTargetMarkers::GetInstance().SetScriptLimit(Call.GetFloat(0)); }
+static void UseActionMarkerLimit(ScriptCall& Call) { ActionTargetMarkers::GetInstance().UseScriptLimit(Call.GetInt(0) != 0); }
+
+/** @brief A frame counts for as long as it took, however long: a camera's way goes with a piece of music. 0x140701120 (read). */
+static void SetRealTime(ScriptCall& Call) { GameApplication::SetRealTime(Call.GetInt(0) != 0); }
+
 static constexpr ScriptCommand kFlowCommands[] = {
+    { "_SetActionMarkerMaxScale", &SetActionMarkerLimit },
+    { "_SetEnableScriptActionMarkerScale", &UseActionMarkerLimit },
+    { "_SetRealTimePassSecFlag", &SetRealTime },
     { "_SetActionMarkerColorType", &SetActionMarkerColours },
     // Those that are empty in retail as well, as far as a script calls them.
     { "_CloseEquipWeapon", &DoNothing },

@@ -34,6 +34,7 @@ enum DistanceLayer : size_t
     Distance_Stage = 1,
     Distance_Turning = 4,
     Distance_Action = 5,
+    Distance_Door = 11,
 };
 
 enum ViewLayer : size_t
@@ -490,6 +491,29 @@ size_t CSnowCamera::ChooseStage(const snow::ActorActionBody& Actor) const noexce
     default:
         return kStand;
     }
+}
+
+void CSnowCamera::StartDoorDistance(float Metres, float Rate) noexcept
+{
+    m_Distance.SetKind(Distance_Door, LayeredValue<float, kDistanceLayers>::Kind::Replaces);
+    m_Distance.Start(Distance_Door, Metres, LerpOption::ByRate(Rate));
+}
+
+void CSnowCamera::EndDoorDistance(void) noexcept
+{
+    static constexpr float kRate = 0.04f; // 0x140AE0E4C
+
+    m_Distance.End(Distance_Door, LerpOption::ByRate(kRate));
+}
+
+void CSnowCamera::StartWallShare(float From, float Seconds) noexcept
+{
+    static constexpr float kCurve = 0.2f; // 0x140ABEBE4
+    static constexpr float kHandOver = 0.9f; // 0x140AC404C
+
+    LerpOption Option = LerpOption::InTime(Seconds, kCurve);
+    Option.m_HandOver = kHandOver;
+    m_WallShare.Start(From, 1.0f, Option);
 }
 
 bool CSnowCamera::IsWithinLimits(void) const noexcept
@@ -1252,6 +1276,7 @@ void CSnowCamera::StayInFrontOfWalls(const snow::ActorActionBody& Actor, float S
     const float Radius = m_pParam->m_Radius;
     CVector Target = m_Target;
     CVector Eye = m_Matrix.GetColumn(kTranslationColumn);
+    const CVector Free = Eye;
 
     if (const CollisionHit Near = World.CheckSphere(Target, Radius, Solid); Near.m_bHit)
     {
@@ -1311,7 +1336,8 @@ void CSnowCamera::StayInFrontOfWalls(const snow::ActorActionBody& Actor, float S
         Eye = Near.m_Point + Near.m_Normal * (Radius + kEyeGap);
     }
 
-    m_Matrix.SetColumn(kTranslationColumn, Eye);
+    m_WallShare.Update(Seconds);
+    m_Matrix.SetColumn(kTranslationColumn, Free + (Eye - Free) * m_WallShare.Get());
 }
 
 void CSnowCamera::Calculate(bool IsActive, float Seconds)

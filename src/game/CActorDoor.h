@@ -48,6 +48,9 @@ public:
     /** @brief Where the player has to stand on that side to lay the hand on it. 0x14010C0E0 (read). */
     tp::K_MATH::CMatrix GetStandPlace(int32_t Side) const noexcept;
 
+    /** @brief The camera comes nearer for the next door that is opened by hand. _ReserveDoorCamera, 0x1406F1BA0 (read). */
+    static void ReserveCamera(void) noexcept { s_bIsCameraReserved = true; }
+
     /** @brief The leaves move. 0x14010D700 (read). @param ByHand the player's motion goes along with it, and past its walls */
     void StartOpening(bool ByHand);
 
@@ -89,6 +92,19 @@ private:
     bool IsKeptShut(void) const noexcept;
     void TellScript(const char* pFunction) const;
 
+    /** @brief What the camera does while the player goes through. */
+    enum class CameraStep : int32_t
+    {
+        None = 0,
+        Waits = 1, // for the player's motion to come so far
+        Turns = 2,
+        IsNear = 3, // until the player has gone on, or looks back
+    };
+
+    /** @brief 0x14010DBE0 (read). */
+    void UpdateCamera(const snow::ActorPlayable& Player, float Seconds);
+    void EndCamera(void) noexcept;
+
     /** @brief 1 for somebody in front of it, 0 behind. 0x1400E0A10 (read), the other way round. */
     int32_t GetSideOf(const CActor& Other) const noexcept;
 
@@ -103,6 +119,12 @@ private:
     int32_t m_GuardArea = kNoGuard; // +0x14DB8
     int32_t m_GuardGroup = 0;       // +0x14DC0, the script's number of those who keep it shut: enemies, and blocks that stand before it
     bool m_bClosesItself = true;    // +0x14D96
+    bool m_bIsJustOpened = false;   // +0x14DD4, by hand
+    bool m_bHasNoWalls = false;     // +0x14DCD, for the camera
+    CameraStep m_CameraStep = CameraStep::None; // +0x14DD8
+    float m_CameraSeconds = 0.0f;               // +0x14DDC
+    tp::K_MATH::CVector m_CameraAhead;          // of +0x14DE0: where the player looked when it came near
+    static bool s_bIsCameraReserved;            // 0x14512A530
     float m_Reach = 0.0f;           // +0x14D98, the same for both sides but for two doors
     float m_ShowDistance = 0.0f;    // +0x14DA0
     float m_CloseDistance = 0.0f;   // +0x14DA8

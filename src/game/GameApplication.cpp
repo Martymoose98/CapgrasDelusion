@@ -4,6 +4,7 @@
 #include "game/GameApplication.h"
 
 #include <algorithm>
+#include <limits>
 
 #include "capgras/Log.h"
 #include "game/ActorMan.h"
@@ -202,9 +203,12 @@ void GameApplication::UpdateInput(float DeltaSeconds)
  * floor. Ours on purpose: retail also counts a frame as a sixtieth when it was shorter, and so the game runs too fast on a screen of more
  * than 60 Hz. Here it goes by the time that has passed.
  */
+bool GameApplication::s_bIsRealTime = false;
+
 void GameApplication::RunFrame(void)
 {
-    static constexpr float kLongestFrame = 1.0f / 30.0f; // seconds, 0x140D4F038
+    static constexpr float kLongestUsual = 1.0f / 30.0f; // seconds, 0x140D4F038
+    const float kLongestFrame = s_bIsRealTime ? std::numeric_limits<float>::max() : kLongestUsual;
 
     GxRenderSystem& Graphics = GxRenderSystem::GetInstance();
     Graphics.ExecuteCommand();

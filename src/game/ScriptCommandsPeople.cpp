@@ -15,6 +15,7 @@
 #include "game/CActorHumanNpc.h"
 #include "game/ActorPlayable.h"
 #include "game/CActorModelBase.h"
+#include "game/CActorPartner.h"
 #include "game/CompanionMan.h"
 #include "game/CScriptMan.h"
 #include "game/PlayableManager.h"
@@ -649,7 +650,17 @@ static void SetDoorMotionShort(ScriptCall& Call)
     snow::StateActionOpenDoor::SetShort(Call.GetInt(0) != 0);
 }
 
+/** @brief 0x140707220 (read): slot 3, which only the companions have. */
+static void LetCompanionAppear(ScriptCall& Call)
+{
+    if (CActorPartner* const pPartner = ScriptActors::GetInstance().FindPartner(Call.GetInt(0)))
+    {
+        pPartner->AppearByScript();
+    }
+}
+
 static constexpr ScriptCommand kPeopleCommands[] = {
+    { "_SnowStartDitherAppear", &LetCompanionAppear },
     { "_ControlDoor", &ControlDoor },
     { "_ControlBox", &ControlBox },
     { "_LoadCpfScene", &LoadPlaces },

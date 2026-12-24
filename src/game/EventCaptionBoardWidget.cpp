@@ -1,5 +1,7 @@
 #include "game/EventCaptionBoardWidget.h"
 
+#include <utility>
+
 #include "capgras/Log.h"
 
 using tp::tanda::CompositionNode;
@@ -33,11 +35,18 @@ void EventCaptionBoardWidget::SetFiles(const tp::res::ResourcePack& Pack, const 
     SetText("");
     HideSkipNote();
 
-    if (CompositionNode* const pNote = m_Root->FindComposition(kSkipNote))
+    SetSkipTextBlack(false);
+}
+
+void EventCaptionBoardWidget::SetSkipTextBlack(bool IsBlack) noexcept
+{
+    const CompositionNode* const pNote = m_Root ? m_Root->FindComposition(kSkipNote) : nullptr;
+
+    for (const auto& [pName, IsShown] : { std::pair(kSkipText, !IsBlack), std::pair(kDarkSkipText, IsBlack) })
     {
-        if (NodeBase* const pDark = pNote->Find(kDarkSkipText))
+        if (NodeBase* const pText = pNote != nullptr ? pNote->Find(pName) : nullptr)
         {
-            pDark->SetVisible(false);
+            pText->SetVisible(IsShown);
         }
     }
 }

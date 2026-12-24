@@ -490,7 +490,8 @@ void ActorPlayable::Recover(float Seconds)
 
 void ActorPlayable::AdjustPose(float Seconds)
 {
-    if (m_HeadBone < 0)
+    // 0x1406C0120 (read): a script that leads the player has to ask for the neck.
+    if (m_HeadBone < 0 || (IsLedByScript() && !m_bTurnsNeckForScript))
     {
         return;
     }
